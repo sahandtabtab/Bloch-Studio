@@ -93,6 +93,7 @@ namespace Bloch
             Toggle("Equator", (f, yes) => f.Equator = yes);
             Toggle("GridLines", (f, yes) => f.Grid = yes);
             Toggle("Projection", (f, yes) => f.Projection = yes);
+            Toggle("Angles", (f, yes) => f.Angles = yes);
             Toggle("Arrow", (f, yes) => f.Active.Arrow = yes);
             Toggle("Tip", (f, yes) => f.Active.Tip = yes);
             Field("Name", (f, text) => f.Active.Name = text);
@@ -179,6 +180,8 @@ namespace Bloch
             Find<CheckBox>("Equator").IsChecked = Scene.Equator;
             Find<CheckBox>("GridLines").IsChecked = Scene.Grid;
             Find<CheckBox>("Projection").IsChecked = Scene.Projection;
+            Find<CheckBox>("Angles").IsChecked = Scene.Angles;
+            ReserveAngleSpace();
             Find<CheckBox>("Arrow").IsChecked = l.Arrow;
             Find<CheckBox>("Tip").IsChecked = l.Tip;
             Find<Border>("DemoNote").Visibility = Scene.Demo ? Visibility.Visible : Visibility.Collapsed;

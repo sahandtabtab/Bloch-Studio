@@ -39,6 +39,11 @@ namespace Bloch
             path = Path.GetFullPath("out/example.mp4");
             new Animation(f, 640, plan, false, true).WriteFile(path, i => count = i);
             CheckMovie(path, plan, count);
+
+            f.Angles = true;
+            path = Path.GetFullPath("out/angles.mp4");
+            new Animation(f, 720, plan, false).WriteFile(path, i => count = i);
+            CheckMovie(path, plan, count);
         }
 
         static void CheckMovie(string path, FramePlan plan, int count)

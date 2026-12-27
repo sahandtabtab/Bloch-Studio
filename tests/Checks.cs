@@ -106,23 +106,27 @@ namespace Bloch
                 var saved = Project.Load(stream);
                 Check(saved.Plots.Count == 0, "hidden plots persist");
                 var legacy = XDocument.Parse(Encoding.UTF8.GetString(stream.ToArray()).TrimStart('\uFEFF'));
+                legacy.Root.Attribute("angles").Remove();
                 legacy.Root.Attribute("plots").Remove();
                 legacy.Root.SetAttributeValue("channel", "Y");
                 legacy.Root.SetAttributeValue("speed", 2);
                 using (var old = new MemoryStream(Encoding.UTF8.GetBytes(legacy.ToString())))
                 {
                     var single = Project.Load(old);
+                    Check(!single.Angles, "no overlay added to legacy figures");
                     Near(single.PlaybackSeconds, 2, "legacy 2x speed becomes runtime");
                     Check(single.Plots.Count == 1 && single.Plots[0] == Channel.Y, "legacy plot retained");
                 }
                 using (var multi = new MemoryStream())
                 {
                     var list = f.Copy();
+                    list.Angles = true;
                     list.RunSeconds = 7.125;
                     list.Plots.AddRange(new[] { Channel.Z, Channel.X, Channel.Angle });
                     Project.Save(list, multi);
                     multi.Position = 0;
                     var result = Project.Load(multi);
+                    Check(result.Angles && !f.Angles, "save and restore angle overlay");
                     Near(result.PlaybackSeconds, 7.125, "save runtime");
                     Near(result.Duration, 4, "runtime does not change the data clock");
                     Check(f.Plots.Count == 0 && string.Join(",", result.Plots) == "Z,X,Angle", "independent ordered panels");

@@ -23,6 +23,7 @@ namespace Bloch
             line.Dashed = true;
             Check(cache.Stroke(line) != solid && cache.Stroke(line).DashStyle.Dashes.Count == 2, "keep dashed and solid strokes distinct");
             PreviewCheck(f.Copy());
+            AngleChecks(f.Copy());
             PanelExports();
             var p = new Palette(false);
             var sample = f.Active.Value(f.Time);

@@ -130,6 +130,12 @@ namespace Bloch
             Check(editor.Playing && editor.Scene.PlaybackSeconds == 3.75 && editor.Scene.Time == at, "live duration edit");
             click("Undo");
             Check(editor.Playing && duration.Text == "5", "undo duration");
+            var angles = (CheckBox)editor.Root.FindName("Angles");
+            angles.IsChecked = true;
+            angles.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+            Check(editor.Playing && editor.Scene.Angles && editor.Scene.Time == at, "show angles during playback");
+            click("Undo");
+            Check(editor.Playing && angles.IsChecked == false, "hide angles without pausing");
             var plots = (Button)editor.Root.FindName("Plots");
             plots.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             var menu = plots.ContextMenu;

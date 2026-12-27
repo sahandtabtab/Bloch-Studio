@@ -300,6 +300,9 @@
           <CheckBox x:Name="Equator" Content="Equator"/>
           <CheckBox x:Name="GridLines" Content="Meridians"/>
           <CheckBox x:Name="Projection" Content="XY projection"/>
+          <CheckBox x:Name="Angles" Content="(θ, φ)" FontFamily="Cambria, Cambria Math, Times New Roman" FontSize="17"
+                    AutomationProperties.Name="Polar and azimuthal angles"
+                    ToolTip="Selected trajectory in degrees · θ from +Z · φ from +X toward +Y"/>
           <Border Style="{StaticResource Divider}"/>
           <TextBlock Text="At playhead" Style="{StaticResource Heading}"/>
           <TextBlock x:Name="ReadName" TextTrimming="CharacterEllipsis" FontWeight="Bold" Margin="0,0,0,7"/>

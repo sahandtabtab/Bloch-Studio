@@ -20,6 +20,17 @@ If you have the source checkout, [build it locally](#build-and-check) to create 
 4. Set **Duration** in seconds and press **Enter**. Open **Plots** beside it to choose one or more synchronized panels.
 5. Use **Save** to write a portable `.bloch` project. **Export** can include the visible plots below the sphere.
 
+## Live angles
+
+In **Data**, select a visible trajectory. Under **Figure**, check **(θ, φ)** to show two colored arcs and a degree readout that follows the vector tip. Select another trajectory to move the annotation to it.
+
+- **θ** (amber) measures the angle from +Z, from 0° to 180°.
+- **φ** (teal) measures the azimuth in the XY plane from +X toward +Y, from 0° up to 360°.
+
+At either pole, φ is undefined. At zero magnitude, both angles are undefined. A dash marks each undefined value. Orbiting, zooming and changing the display scale leave the measurements unchanged.
+
+The overlay is off by default. Projects remember your choice. When enabled, both angles appear in still and animated exports. Each frame uses the vector at that timestamp, including any XYZ interpolation. [View the overlay in dark mode](docs/angles.png).
+
 ## Synchronized plots
 
 New figures open with the plots hidden. Check individual entries in **Plots** to stack them in selection order, or use **Show X, Y and Z** for three component panels. Drag anywhere on any plot to move the shared playhead. **Hide all plots** restores the slim time bar. Projects remember the selection. Older projects reopen with their previous single panel.

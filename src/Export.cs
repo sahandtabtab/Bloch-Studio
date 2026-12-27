@@ -112,6 +112,7 @@ namespace Bloch
                     set("font-size", N(m.Size));
                     set("text-anchor", "middle");
                     if (m.Italic) set("font-style", "italic");
+                    if (m.Stroke != null) set("paint-order", "stroke fill");
                 }
                 else if (m.Radius > 0)
                 {
@@ -220,7 +221,18 @@ namespace Bloch
                     string dash = N(m.Weight * 4);
                     commands.AppendLine(m.Dashed ? "[" + dash + " " + dash + "] 0 d" : "[] 0 d");
                 }
-                if (m.Text != null) Outline(commands, m);
+                if (m.Text != null)
+                {
+                    Outline(commands, m);
+                    if (m.Stroke != null)
+                    {
+                        // Fill the glyphs over their halo to retain the original letter weight.
+                        commands.AppendLine("S");
+                        Outline(commands, m);
+                    }
+                    commands.AppendLine("f*");
+                    continue;
+                }
                 else if (m.Radius > 0) Circle(commands, m.Points[0], m.Radius);
                 else
                 {

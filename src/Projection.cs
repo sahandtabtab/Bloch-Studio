@@ -6,7 +6,7 @@ using V = System.Windows.Media.Media3D.Vector3D;
 
 namespace Bloch
 {
-    sealed class Projection
+    sealed partial class Projection
     {
         public const double Size = 640;
         public static readonly Point Center = new Point(Size / 2, Size / 2);
@@ -14,10 +14,10 @@ namespace Bloch
         readonly double radius;
         readonly Palette colors;
         readonly Artwork art;
-        readonly List<Point> labels = new List<Point>();
+        readonly List<Point> labels;
         static readonly V X = new V(1, 0, 0), Y = new V(0, 1, 0), Z = new V(0, 0, 1);
 
-        public Projection(Camera camera, Palette colors, Artwork art)
+        public Projection(Camera camera, Palette colors, Artwork art, List<Point> axisLabels = null)
         {
             right = new V(-Math.Sin(camera.Yaw), Math.Cos(camera.Yaw), 0);
             down = new V(Math.Sin(camera.Pitch) * Math.Cos(camera.Yaw),
@@ -25,6 +25,7 @@ namespace Bloch
             radius = 242 * camera.Zoom;
             this.art = art;
             this.colors = colors;
+            labels = axisLabels ?? new List<Point>();
         }
 
         public Point Project(V v)
@@ -122,7 +123,7 @@ namespace Bloch
             }
         }
 
-        internal void Marker(Layer layer, double time, bool projection)
+        void Marker(Layer layer, double time, bool projection)
         {
             string color = colors.Colors[layer.Color];
             var v = layer.Value(time) * layer.Scale;
@@ -137,42 +138,41 @@ namespace Bloch
             if (layer.Tip || (layer.Arrow && (Center - p).Length < .001)) art.Circle(p, 4 * layer.Width, color);
         }
 
-        internal static Artwork Background(Figure f, Palette colors, bool transparent)
+        internal void Background(Figure f, bool transparent)
         {
-            var art = new Artwork(Size, Size);
-            var lens = new Projection(f.View, colors, art);
+            labels.Clear();
             if (!transparent)
                 art.Path(new[] { new Point(), new Point(Size, 0), new Point(Size, Size), new Point(0, Size) },
                     null, 0, false, colors.Paper);
-            art.Circle(Center, lens.radius, transparent ? null : colors.Shell, colors.Tone(colors.Ink, .86), 1.35);
+            art.Circle(Center, radius, transparent ? null : colors.Shell, colors.Tone(colors.Ink, .86), 1.35);
             if (f.Grid)
             {
-                lens.Section(Y, Z, .28);
-                lens.Section(Z, X, .28);
+                Section(Y, Z, .28);
+                Section(Z, X, .28);
             }
-            if (f.Equator) lens.Section(X, Y, .66);
-            if (f.Axes && lens.radius > 1)
+            if (f.Equator) Section(X, Y, .66);
+            if (f.Axes && radius > 1)
             {
-                bool labels = f.Labels && lens.radius > 30;
-                lens.Axis(Z, "|0⟩", labels);
-                lens.Axis(X, "x", labels);
-                lens.Axis(Y, "y", labels);
+                bool show = f.Labels && radius > 30;
+                Axis(Z, "|0⟩", show);
+                Axis(X, "x", show);
+                Axis(Y, "y", show);
             }
-            return art;
         }
 
         public static Artwork Compose(Figure f, bool transparent = false)
         {
             var colors = new Palette(f.Dark);
-            var art = Background(f, colors, transparent);
+            var art = new Artwork(Size, Size);
             var lens = new Projection(f.View, colors, art);
+            lens.Background(f, transparent);
             foreach (var l in f.Layers.Where(l => l.Visible && l.Trail != Trail.None))
             {
                 int start, last;
                 Bounds(l, f.Time, out start, out last);
                 lens.Trace(l, start, last, f.Time);
             }
-            foreach (var l in f.Layers.Where(l => l.Visible)) lens.Marker(l, f.Time, f.Projection);
+            lens.Markers(f, transparent);
             return art;
         }
     }

@@ -26,6 +26,8 @@ namespace Bloch
             LiveRun(editor, "XYZ");
             editor.Edit(f => f.Orbit());
             LiveRun(editor, "Orbit with XYZ");
+            editor.Edit(f => f.Angles = true);
+            LiveRun(editor, "Orbit with XYZ and angles");
             window.Hide();
         }
 

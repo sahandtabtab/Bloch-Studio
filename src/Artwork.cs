@@ -127,9 +127,10 @@ namespace Bloch
             Marks.Add(new Mark { Points = new[] { center }, Radius = radius, Fill = fill, Stroke = stroke, Weight = weight });
         }
 
-        public void Text(Point p, string text, double size, string fill, bool italic = false)
+        public void Text(Point p, string text, double size, string fill, bool italic = false, string halo = null)
         {
-            Marks.Add(new Mark { Points = new[] { p }, Text = text, Size = size, Fill = fill, Italic = italic });
+            Marks.Add(new Mark { Points = new[] { p }, Text = text, Size = size, Fill = fill, Italic = italic,
+                Stroke = halo, Weight = halo == null ? 0 : 4 });
         }
 
         public DrawingGroup Drawing(DrawingCache cache = null, Dictionary<string, FormattedText> axisLabels = null)
@@ -151,7 +152,9 @@ namespace Bloch
                     FormattedText text;
                     if (axisLabels == null) text = item.Label();
                     else if (!axisLabels.TryGetValue(item.Text, out text)) axisLabels[item.Text] = text = item.Label();
-                    dc.DrawText(text, item.TopLeft(text));
+                    Point origin = item.TopLeft(text);
+                    if (item.Stroke != null) dc.DrawGeometry(null, cache.Stroke(item), text.BuildGeometry(origin));
+                    dc.DrawText(text, origin);
                     continue;
                 }
                 Pen pen = cache.Stroke(item);

@@ -31,6 +31,17 @@ namespace Bloch
             Action<string> click = name => ((Button)root.FindName(name)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Capture(root, 1400, 880, "minimal");
             Check(editor.Scene.Plots.Count == 0, "minimal default");
+            var angles = (CheckBox)root.FindName("Angles");
+            Check(!editor.Scene.Angles && angles.IsChecked == false, "angles are optional");
+            angles.IsChecked = true;
+            angles.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+            Check(editor.Scene.Angles, "enable angles");
+            Capture(root, 1400, 880, "angles");
+            click("Theme");
+            Capture(root, 1180, 760, "angles-dark");
+            click("Undo");
+            click("Undo");
+            Check(!editor.Scene.Angles && angles.IsChecked == false, "undo angles");
             editor.Edit(f => f.Plots.Add(Channel.X));
             Capture(root, 1400, 880, "editor");
             editor.Edit(f => f.Plots.AddRange(new[] { Channel.Y, Channel.Z }));
