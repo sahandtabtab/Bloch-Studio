@@ -70,6 +70,9 @@ namespace Bloch
         public void CheckGrid(Track source)
         {
             if (!Moving || source.Count == 1) return;
+            // At large absolute timestamps adjacent phase samples can round to the same double.
+            if (Math.Abs(Hz) * Math.Max(Math.Abs(source.Start), Math.Abs(source.End)) > 1e13)
+                throw new InvalidDataException("Lab phase loses time precision. Use source timestamps closer to zero.");
             double turns = Math.Abs(Hz) * (source.End - source.Start);
             if (turns * PerTurn <= Track.Limit - source.Count) return;
             if (turns * PerTurn < Track.Limit)
@@ -79,7 +82,7 @@ namespace Bloch
                     count += Steps(source.Time(i) - source.Time(i - 1));
                 if (count <= Track.Limit) return;
             }
-            throw new InvalidDataException("The lab trajectory exceeds 250,000 points at 64 samples per turn. Reduce |ω₀/(2π)| or the physical time span.");
+            throw new InvalidDataException("The lab curve needs more than 250,000 points. Reduce the frequency or physical time span. To inspect exact vectors only, set Trail to Off and hide the plots.");
         }
 
         public Track Path(Track source, Func<double,V> interpolate)

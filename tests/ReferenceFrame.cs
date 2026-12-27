@@ -55,6 +55,13 @@ namespace Bloch
             var tooDense = f.Copy();
             tooDense.Frame = new ReferenceFrame(true, 1e8);
             Invalid(tooDense.Validate);
+            tooDense.Active.Trail = Trail.None;
+            tooDense.Validate();
+            Check((tooDense.Frame.Value(tooDense.Active, 2.0000000025) + y).Length < 1e-6, "100 MHz vector-only display");
+            tooDense.Plots.Add(Channel.Y);
+            Invalid(tooDense.Validate);
+            var dense = l.Path(new ReferenceFrame(true, 1000));
+            Check(dense.Count == 64001 && dense.At(16).Y == -1 && dense.At(64000) == x, "one thousand complete lab turns");
             f.Plots.AddRange(new[] { Channel.X, Channel.Y, Channel.Phi });
             var graph = new PlotLayout(f, 640, 320);
             var cursors = graph.Cursor(f.Time, false).Marks.Where(m => m.Radius == 3.7).ToArray();

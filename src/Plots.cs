@@ -29,8 +29,9 @@ namespace Bloch
         SortedSet<double> times;
         readonly Dictionary<Layer, Track> fields = new Dictionary<Layer, Track>();
 
-        public static string Title(Channel channel)
+        public static string Title(Channel channel, bool lab = false)
         {
+            if (lab && channel.IsField()) return "XYZ"[(int)channel - (int)Channel.Bx] + " lab field · rad/s";
             switch (channel)
             {
                 case Channel.Length: return "Magnitude";

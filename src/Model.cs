@@ -257,9 +257,12 @@ namespace Bloch
             foreach (var layer in Layers)
             {
                 layer.Validate();
-                if (Frame.Moving && layer.Sampling == Sampling.Linear && layer.Stroke != Stroke.Points)
-                    Frame.CheckGrid(layer.Data);
-                if (Frame.Moving && layer.Run != null) Frame.CheckGrid(layer.Run.Sequence.Input);
+                // Even an extremely fast carrier can be inspected at a single
+                // timestamp. Only curves need a grid resolving the whole run.
+                if (!Frame.Moving || !layer.Visible) continue;
+                if (layer.Sampling == Sampling.Linear && layer.Stroke != Stroke.Points &&
+                    (layer.Trail != Trail.None || Plots.Any(c => !c.IsField()))) Frame.CheckGrid(layer.Data);
+                if (layer.Run != null && Plots.Any(c => c.IsField())) Frame.CheckGrid(layer.Run.Sequence.Input);
             }
             if (Plots.Distinct().Count() != Plots.Count || Plots.Any(c => !Enum.IsDefined(typeof(Channel), c)))
                 throw new InvalidDataException("Choose each plot at most once.");

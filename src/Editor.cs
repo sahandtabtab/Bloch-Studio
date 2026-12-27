@@ -107,7 +107,17 @@ namespace Bloch
             var next = Scene.Copy();
             change(next);
             if (next.Time < next.Start || next.Time > next.End) next.Seek(next.Time);
-            next.Validate();
+            // A view edit (including a menu or visibility toggle) can make a
+            // previously hidden high-frequency curve too dense to render.
+            try { next.Validate(); }
+            catch (InvalidDataException ex)
+            {
+                if (window == null) throw;
+                Refresh();
+                if (next.Frame.Lab) Find<DockPanel>("FrequencyRow").Visibility = Visibility.Visible;
+                MessageBox.Show(window, ex.Message, "Bloch Studio", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
             if (undo.Count == 32) undo.RemoveAt(0);
             undo.Add(Scene);
             // Large ensembles share immutable runs across style edits.

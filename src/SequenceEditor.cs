@@ -67,7 +67,7 @@ namespace Bloch
         void ControlField(string name, Action<Sequence, double> apply)
         {
             var box = Find<TextBox>(name);
-            string original = "";
+            string original = null;
             box.GotKeyboardFocus += delegate { original = box.Text; box.SelectAll(); };
             box.KeyDown += (sender, e) => {
                 if (e.Key == System.Windows.Input.Key.Escape) box.Text = original;
@@ -75,9 +75,11 @@ namespace Bloch
                 { Root.Focus(); e.Handled = true; }
             };
             box.LostKeyboardFocus += delegate {
-                if (updating || !Editing || box.Text == original) return;
+                var previous = original;
+                original = null;
+                if (updating || !Editing || previous == null || box.Text == previous) return;
                 var input = box.Text.Trim();
-                box.Text = original;
+                box.Text = previous;
                 Try(() => Modify(s => apply(s, ParseRate(input, name))));
             };
         }
@@ -199,6 +201,11 @@ namespace Bloch
                 {
                     var draft = Scene.Copy();
                     draft.Active.SetRun(run);
+                    if (draft.Frame.Moving && draft.Active.Trail != Trail.None && draft.Active.Stroke != Stroke.Points)
+                    {
+                        try { draft.Frame.CheckGrid(run.Mean); }
+                        catch (InvalidDataException) { draft.Active.Trail = Trail.None; }
+                    }
                     draft.Time = at.Value + draft.Active.Offset;
                     sphere.Figure = draft;
                     sphere.DrawFrame();

@@ -284,7 +284,7 @@
     </Grid.ColumnDefinitions>
     <Border x:Name="Left" Width="232" BorderThickness="0,0,1,0" BorderBrush="{DynamicResource Rule}" Background="{DynamicResource Panel}">
       <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-        <StackPanel Margin="19,20">
+        <StackPanel Margin="19,18,19,12">
           <DockPanel Margin="0,0,0,12">
             <Button DockPanel.Dock="Right" x:Name="Import" Foreground="{DynamicResource Accent}" FontSize="15"
                     Padding="7,4" ToolTip="Import a CSV trajectory  Ctrl+I"/>
@@ -295,7 +295,7 @@
             <TextBlock TextWrapping="Wrap" FontSize="14" Foreground="{DynamicResource Muted}"
                        Text="Example data. Import a CSV to start your own figure."/>
           </Border>
-          <Border Style="{StaticResource Divider}"/>
+          <Border Style="{StaticResource Divider}" Margin="0,13"/>
           <TextBlock Text="Figure" Style="{StaticResource Heading}"/>
           <CheckBox x:Name="Axes" Content="Axes"/>
           <CheckBox x:Name="Labels" Content="State labels"/>
@@ -320,7 +320,7 @@
           </DockPanel>
           <TextBlock x:Name="FrameWarning" FontSize="13" Foreground="{DynamicResource Gold}" Margin="0,5,0,0"
                      TextWrapping="Wrap" Text="Fast precession. Increase playback duration to resolve each turn."/>
-          <Border Style="{StaticResource Divider}"/>
+          <Border Style="{StaticResource Divider}" Margin="0,13"/>
           <TextBlock Text="At playhead" Style="{StaticResource Heading}"/>
           <TextBlock x:Name="ReadName" TextTrimming="CharacterEllipsis" FontWeight="Bold" Margin="0,0,0,7"/>
           <StackPanel x:Name="Readouts"/>
@@ -428,11 +428,11 @@
         </StackPanel>
       </ScrollViewer>
       <ScrollViewer x:Name="SimulationPane" Visibility="Collapsed" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-        <StackPanel Margin="17,20,17,18" TextElement.FontSize="15">
-          <TextBlock Text="Simulation" Style="{StaticResource Heading}"/>
-          <Button x:Name="SwitchPanel" Foreground="{DynamicResource Accent}" Margin="0,0,0,6"/>
+        <StackPanel Margin="17,18,17,12" TextElement.FontSize="15">
+          <TextBlock Text="Simulation" Style="{StaticResource Heading}" Margin="0,0,0,6"/>
+          <Button x:Name="SwitchPanel" Foreground="{DynamicResource Accent}" Margin="0,0,0,4"/>
           <Button x:Name="Presets" Style="{StaticResource Field}" ToolTip="Start a new waveform on this layer"/>
-          <UniformGrid Columns="2" Margin="0,5,0,12">
+          <UniformGrid Columns="2" Margin="0,3,0,8">
             <Button x:Name="LoadWaves" Content="Import" ToolTip="Import time, bx, by, bz controls from CSV"/>
             <Button x:Name="SaveWaves" Content="Save CSV" ToolTip="Export controls or computed magnetization"/>
           </UniformGrid>
@@ -469,13 +469,13 @@
             <TextBox x:Name="DrawRange" DockPanel.Dock="Right" Width="89" ToolTip="Positive full scale of the drawing grid"/>
             <TextBlock Text="Range ±" VerticalAlignment="Center"/>
           </DockPanel>
-          <TextBlock Text="I N I T I A L   X   Y   Z" Style="{StaticResource Caption}" Margin="0,17,0,7"/>
+          <TextBlock Text="I N I T I A L   X   Y   Z" Style="{StaticResource Caption}" Margin="0,12,0,7"/>
           <UniformGrid Columns="3">
             <TextBox x:Name="InitX" ToolTip="Initial X" Margin="0,0,3,0"/>
             <TextBox x:Name="InitY" ToolTip="Initial Y" Margin="2,0,2,0"/>
             <TextBox x:Name="InitZ" ToolTip="Initial Z" Margin="3,0,0,0"/>
           </UniformGrid>
-          <TextBlock Text="E N S E M B L E" Style="{StaticResource Caption}" Margin="0,17,0,7"/>
+          <TextBlock Text="E N S E M B L E" Style="{StaticResource Caption}" Margin="0,12,0,7"/>
           <Button x:Name="Ensemble" Style="{StaticResource Field}" ToolTip="Configure amplitude and offset distributions"/>
           <StackPanel x:Name="EnsembleTools" Margin="0,6,0,0">
             <Button x:Name="SpinStyle" Style="{StaticResource Field}"/>

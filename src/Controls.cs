@@ -145,7 +145,7 @@ namespace Bloch
                 .Concat(simulated ? Channels.Fields : new Channel[0]))
             {
                 if (channel == Channel.Bx) menu.Items.Add(new Separator());
-                var item = new MenuItem { Header = PlotLayout.Title(channel), IsCheckable = true, StaysOpenOnClick = true,
+                var item = new MenuItem { Header = PlotLayout.Title(channel, Scene.Frame.Lab), IsCheckable = true, StaysOpenOnClick = true,
                     IsChecked = Scene.Plots.Contains(channel) };
                 if (channel.IsDirection()) item.FontFamily = Find<CheckBox>("Angles").FontFamily;
                 if (channel.IsComparison()) item.ToolTip = "Compare the first two visible trajectories";
@@ -158,6 +158,7 @@ namespace Bloch
                         if (item.IsChecked) f.Plots.Add(channel);
                         else f.Plots.Remove(channel);
                     });
+                    item.IsChecked = Scene.Plots.Contains(channel);
                 };
                 menu.Items.Add(item);
             }
