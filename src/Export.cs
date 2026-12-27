@@ -15,6 +15,7 @@ namespace Bloch
         readonly Figure scene;
         readonly bool transparent;
         readonly PlotLayout plots;
+        readonly DrawingCache cache = new DrawingCache();
         DrawingGroup chart;
         public readonly double Width = Projection.Size;
         public readonly double Height;
@@ -43,13 +44,13 @@ namespace Bloch
         public void Draw(DrawingContext dc)
         {
             dc.PushClip(new RectangleGeometry(new Rect(0, 0, Width, Width)));
-            Sphere.Draw(dc);
+            Sphere.Draw(dc, cache);
             dc.Pop();
             if (!HasPlots) return;
             dc.PushTransform(new TranslateTransform(0, Width));
-            if (chart == null) chart = Chart.Drawing();
+            if (chart == null) chart = Chart.Drawing(cache);
             dc.DrawDrawing(chart);
-            Cursor.Draw(dc);
+            Cursor.Draw(dc, cache);
             dc.Pop();
         }
     }

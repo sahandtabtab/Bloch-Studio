@@ -70,9 +70,10 @@ namespace Bloch
             Console.WriteLine("WPF presentation times (ms): {0:F2} min, {1:F2} median, {2:F2} p95, {3:F2} max",
                 pulses[0], pulses[pulses.Count / 2], pulses[pulses.Count * 95 / 100], pulses.Last());
             Console.WriteLine(string.Format(Numbers.Invariant,
-                "{0}: {1} updates, {2:F1}/s, median {3:F2} ms, p95 {4:F2} ms, max {5:F2} ms, >25ms {6}, largest step {7:F1}x median, GC0 {8}",
+                "{0}: {1} updates, {2:F1}/s, median {3:F2} ms, p95 {4:F2} ms, max {5:F2} ms, >25ms {6}, step p95 {7:F2}x median, largest {8:F2}x, GC0 {9}",
                 name, ticks.Count, 1000/ticks.Average(), ticks[ticks.Count/2], ticks[ticks.Count*95/100], ticks.Last(),
-                ticks.Count(t => t > 25), steps.Last()/steps[steps.Count/2], GC.CollectionCount(0)-gen));
+                ticks.Count(t => t > 25), steps[steps.Count*95/100]/steps[steps.Count/2],
+                steps.Last()/steps[steps.Count/2], GC.CollectionCount(0)-gen));
         }
     }
 }

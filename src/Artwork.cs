@@ -70,6 +70,40 @@ namespace Bloch
         }
     }
 
+    // Reuse WPF drawing resources for a single preview or export. Frozen objects
+    // can be shared by the many small drawings that make up a frame.
+    sealed class DrawingCache
+    {
+        readonly Dictionary<string, Brush> brushes = new Dictionary<string, Brush>();
+        readonly Dictionary<string, List<Pen>> pens = new Dictionary<string, List<Pen>>();
+
+        public Brush Fill(string color)
+        {
+            if (color == null) return null;
+            Brush brush;
+            if (!brushes.TryGetValue(color, out brush)) brushes[color] = brush = Palette.Brush(color);
+            return brush;
+        }
+
+        public Pen Stroke(Mark item)
+        {
+            if (item.Stroke == null) return null;
+            List<Pen> set;
+            if (!pens.TryGetValue(item.Stroke, out set)) pens[item.Stroke] = set = new List<Pen>();
+            foreach (var existing in set)
+                if (existing.Thickness == item.Weight && (existing.DashStyle != DashStyles.Solid) == item.Dashed)
+                    return existing;
+            var pen = new Pen(Fill(item.Stroke), item.Weight) {
+                StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round
+            };
+            if (item.Dashed) pen.DashStyle = new DashStyle(new[] { 4.0, 4.0 }, 0);
+            pen.Freeze();
+            // Short arrows can have a different width on every frame.
+            if (set.Count < 16) set.Add(pen);
+            return pen;
+        }
+    }
+
     sealed class Artwork
     {
         public readonly List<Mark> Marks = new List<Mark>();
@@ -98,23 +132,17 @@ namespace Bloch
             Marks.Add(new Mark { Points = new[] { p }, Text = text, Size = size, Fill = fill, Italic = italic });
         }
 
-        public DrawingGroup Drawing(Dictionary<string, FormattedText> axisLabels = null)
+        public DrawingGroup Drawing(DrawingCache cache = null, Dictionary<string, FormattedText> axisLabels = null)
         {
             var group = new DrawingGroup();
-            using (var dc = group.Open()) Draw(dc, axisLabels);
+            using (var dc = group.Open()) Draw(dc, cache, axisLabels);
             group.Freeze();
             return group;
         }
 
-        public void Draw(DrawingContext dc, Dictionary<string, FormattedText> axisLabels = null)
+        public void Draw(DrawingContext dc, DrawingCache cache = null, Dictionary<string, FormattedText> axisLabels = null)
         {
-            var colors = new Dictionary<string, Brush>();
-            Func<string, Brush> brush = hex => {
-                if (hex == null) return null;
-                Brush b;
-                if (!colors.TryGetValue(hex, out b)) colors[hex] = b = Palette.Brush(hex);
-                return b;
-            };
+            if (cache == null) cache = new DrawingCache();
             foreach (var item in Marks)
             {
                 var p = item.Points;
@@ -126,16 +154,8 @@ namespace Bloch
                     dc.DrawText(text, item.TopLeft(text));
                     continue;
                 }
-                Pen pen = null;
-                if (item.Stroke != null)
-                {
-                    pen = new Pen(brush(item.Stroke), item.Weight) {
-                        StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round
-                    };
-                    if (item.Dashed) pen.DashStyle = new DashStyle(new[] { 4.0, 4.0 }, 0);
-                    pen.Freeze();
-                }
-                if (item.Radius > 0) dc.DrawEllipse(brush(item.Fill), pen, p[0], item.Radius, item.Radius);
+                Pen pen = cache.Stroke(item);
+                if (item.Radius > 0) dc.DrawEllipse(cache.Fill(item.Fill), pen, p[0], item.Radius, item.Radius);
                 else if (p.Length == 2) dc.DrawLine(pen, p[0], p[1]);
                 else
                 {
@@ -146,7 +166,7 @@ namespace Bloch
                         ctx.PolyLineTo(new ArraySegment<Point>(p, 1, p.Length - 1), true, false);
                     }
                     path.Freeze();
-                    dc.DrawGeometry(brush(item.Fill), pen, path);
+                    dc.DrawGeometry(cache.Fill(item.Fill), pen, path);
                 }
             }
         }

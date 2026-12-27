@@ -59,6 +59,15 @@ namespace Bloch
             }));
         }
 
+        static void PlayFor(int milliseconds)
+        {
+            var pump = new DispatcherFrame();
+            var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(milliseconds) };
+            timer.Tick += delegate { timer.Stop(); pump.Continue = false; };
+            timer.Start();
+            Dispatcher.PushFrame(pump);
+        }
+
         // Optional integration checks, run only in an interactive Windows session.
         static void WindowChecks()
         {
@@ -69,12 +78,8 @@ namespace Bloch
             owner.Show();
             var play = (Button)editor.Root.FindName("Play");
             var before = editor.Scene.Time;
-            var pump = new DispatcherFrame();
-            var pause = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(550) };
-            pause.Tick += delegate { pause.Stop(); pump.Continue = false; };
             play.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            pause.Start();
-            Dispatcher.PushFrame(pump);
+            PlayFor(550);
             Check(editor.Scene.Time > before && editor.Scene.Time < editor.Scene.End, "display-synchronized playback");
             Action<string> click = key => ((Button)editor.Root.FindName(key)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             double at = editor.Scene.Time;
@@ -107,12 +112,15 @@ namespace Bloch
             owner.UpdateLayout();
             Check(editor.Playing && editor.Scene.Plots.Count == 3 && ((Grid)editor.Root.FindName("Plot")).ActualHeight > 160, "XYZ preset keeps playing");
             editor.Seek(1);
-            var resume = new DispatcherFrame();
-            var wait = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(220) };
-            wait.Tick += delegate { wait.Stop(); resume.Continue = false; };
-            wait.Start();
-            Dispatcher.PushFrame(resume);
+            PlayFor(220);
             Check(editor.Playing && editor.Scene.Time > 1 && editor.Scene.Time < 3, "clock advances after live edits and seek");
+            editor.Seek(editor.Scene.End - .1);
+            PlayFor(230);
+            Check(editor.Playing && editor.Scene.Time < 2, "loop crosses the end");
+            click("Loop");
+            PlayFor(160);
+            Check(editor.Playing && !editor.Scene.Loop && editor.Scene.Time < 3, "turning off loop lets this pass finish");
+            click("Loop");
             click("Play");
             Check(!editor.Playing, "explicit pause");
             string csv = Path.GetFullPath("out/trial.csv");
@@ -124,6 +132,12 @@ namespace Bloch
             DialogCheck(owner, "Export figure", "export", false);
             editor.ExportFigure();
             Near(editor.Scene.PlaybackSeconds, .5, "export duration independent of preview");
+            click("Loop");
+            click("Play");
+            PlayFor(200);
+            Check(editor.Playing && editor.Scene.Time > 0 && editor.Scene.Time < .5, "play once advances");
+            PlayFor(425);
+            Check(!editor.Playing && editor.Scene.Time == .5, "stop at exact boundary with loop off");
             editor.Edit(f => { f.Dark = true; f.Orbit(); });
             string path = Path.GetFullPath("out/motion.gif");
             editor.RenderAnimation(new Animation(editor.Scene, 240, new FramePlan(MovieFormat.Gif, .5, 10), false, true), path);

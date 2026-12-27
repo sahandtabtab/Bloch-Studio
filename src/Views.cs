@@ -99,7 +99,7 @@ namespace Bloch
     // The editor replaces this cache on edits. Only time and camera change during playback.
     sealed class SpherePreview
     {
-        const int BlockSize = 512;
+        readonly DrawingCache cache = new DrawingCache();
         readonly Figure scene;
         readonly Palette colors;
         readonly Dictionary<Layer, Dictionary<int, DrawingGroup>> paths =
@@ -122,7 +122,7 @@ namespace Bloch
             {
                 view = scene.View;
                 paths.Clear();
-                background = Projection.Background(scene, colors, false).Drawing(labels);
+                background = Projection.Background(scene, colors, false).Drawing(cache, labels);
                 if (paper != null)
                     using (var layer = paper.RenderOpen()) layer.DrawDrawing(background);
             }
@@ -135,37 +135,39 @@ namespace Bloch
                 // Keep dashed paths continuous. Adjacent solid blocks share their boundary vertex.
                 if (moved || l.Stroke == Stroke.Dashed)
                 {
-                    Part(l, start, last, scene.Time).Draw(dc);
+                    Part(l, start, last, scene.Time).Draw(dc, cache);
                     continue;
                 }
                 int overlap = l.Stroke == Stroke.Points ? 0 : 1;
                 int end = last + 1 - overlap;
+                // Reuse most of a short trail early, and bound the number of draws for dense data.
+                int blockSize = l.Data.Count < 4096 ? 256 : 512;
                 while (start < end)
                 {
-                    int next = Math.Min(end, start + BlockSize - start % BlockSize);
-                    if (next - start == BlockSize || (start % BlockSize == 0 && l.Trail == Trail.Entire))
+                    int next = Math.Min(end, start + blockSize - start % blockSize);
+                    if (next - start == blockSize || (start % blockSize == 0 && l.Trail == Trail.Entire))
                     {
                         Dictionary<int, DrawingGroup> blocks;
                         if (!paths.TryGetValue(l, out blocks)) paths[l] = blocks = new Dictionary<int, DrawingGroup>();
                         DrawingGroup block;
                         if (!blocks.TryGetValue(start, out block))
-                            blocks[start] = block = Part(l, start, next - 1 + overlap, null).Drawing();
+                            blocks[start] = block = Part(l, start, next - 1 + overlap, null).Drawing(cache);
                         dc.DrawDrawing(block);
                     }
                     else
                     {
-                        Part(l, start, next - 1 + overlap, next == end ? (double?)scene.Time : null).Draw(dc);
+                        Part(l, start, next - 1 + overlap, next == end ? (double?)scene.Time : null).Draw(dc, cache);
                         if (next == end) { start = last + 1; break; }
                     }
                     start = next;
                 }
                 if (start == last && l.Sampling == Sampling.Linear && l.Trail != Trail.Entire)
-                    Part(l, start, last, scene.Time).Draw(dc);
+                    Part(l, start, last, scene.Time).Draw(dc, cache);
             }
             var live = new Artwork(Projection.Size, Projection.Size);
             var lens = new Projection(view, colors, live);
             foreach (var l in scene.Layers) if (l.Visible) lens.Marker(l, scene.Time, scene.Projection);
-            live.Draw(dc);
+            live.Draw(dc, cache);
         }
 
         Artwork Part(Layer layer, int first, int last, double? time)
@@ -181,6 +183,7 @@ namespace Bloch
         public Figure Figure { get; set; }
         public Action<double> Scrub { get; set; }
         PlotLayout layout;
+        readonly DrawingCache cache = new DrawingCache();
 
         public PlotView()
         {
@@ -214,9 +217,9 @@ namespace Bloch
             if (layout == null || layout.Width != ActualWidth || layout.Height != ActualHeight)
             {
                 layout = new PlotLayout(Figure, ActualWidth, ActualHeight);
-                using (var dc = Paper.RenderOpen()) layout.Chart.Draw(dc);
+                using (var dc = Paper.RenderOpen()) layout.Chart.Draw(dc, cache);
             }
-            using (var dc = Foreground.RenderOpen()) layout.Cursor(Figure.Time, true).Draw(dc);
+            using (var dc = Foreground.RenderOpen()) layout.Cursor(Figure.Time, true).Draw(dc, cache);
         }
     }
 }

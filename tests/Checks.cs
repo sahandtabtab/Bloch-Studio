@@ -58,6 +58,12 @@ namespace Bloch
                 shown = next;
             }
             Near(clock.Advance(elapsed + 1), elapsed + 1, "recover from window stall");
+            clock.Reset();
+            for (int i = 1; i <= 60; i++) clock.Advance(i / 60.0);
+            double afterHitch = clock.Advance(1.088);
+            Check(afterHitch > 1 && afterHitch < 1.030, "absorb an isolated delayed preview update");
+            for (int i = 1; i <= 60; i++) shown = clock.Advance(1.088 + i / 60.0);
+            Check(Math.Abs(shown - 2.088) < .002, "recover without lasting clock drift");
             var t = Read("# test\n\"Mx\",ignored,Mz,Time,My\n.25,\"text, more\",0,-1,0\n.5,,0,2,0");
             Near(t.Start, -1, "reordered time");
             Near(t.Sample(.5, Sampling.Linear).X, .375, "linear");

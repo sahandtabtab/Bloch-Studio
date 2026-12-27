@@ -16,6 +16,12 @@ namespace Bloch
         static partial void GraphicsChecks()
         {
             var f = Bloch.Example.Create();
+            var cache = new DrawingCache();
+            var line = new Mark { Stroke = "#111111", Weight = 1 };
+            var solid = cache.Stroke(line);
+            Check(cache.Stroke(line) == solid && solid.IsFrozen, "reuse a frozen pen");
+            line.Dashed = true;
+            Check(cache.Stroke(line) != solid && cache.Stroke(line).DashStyle.Dashes.Count == 2, "keep dashed and solid strokes distinct");
             PreviewCheck(f.Copy());
             PanelExports();
             var p = new Palette(false);
@@ -107,7 +113,7 @@ namespace Bloch
         static void PreviewCheck(Figure f)
         {
             var preview = new SpherePreview(f);
-            foreach (var frame in new[] { 0.0, 511.5, 512.0, 512.5, 600.0, 210.0 })
+            foreach (var frame in new[] { 0.0, 255.5, 256.0, 256.5, 511.5, 512.0, 512.5, 600.0, 210.0 })
             {
                 f.Seek(frame / 60.0);
                 var visual = new DrawingVisual();

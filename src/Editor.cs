@@ -110,7 +110,7 @@ namespace Bloch
         void ChangeFigure(Figure next)
         {
             bool retime = next.Time != Scene.Time || next.Start != Scene.Start || next.End != Scene.End ||
-                next.PlaybackSeconds != Scene.PlaybackSeconds;
+                next.PlaybackSeconds != Scene.PlaybackSeconds || next.Loop != Scene.Loop;
             if (next.Duration <= 0) Stop();
             if (next.Keys.Count != Scene.Keys.Count || !next.Keys.SequenceEqual(Scene.Keys)) manualCamera = false;
             Scene = next;

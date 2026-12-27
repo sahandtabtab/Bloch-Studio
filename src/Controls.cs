@@ -78,11 +78,7 @@ namespace Bloch
                 f.Layers.RemoveAt(f.Selected);
                 f.Selected = Math.Min(f.Selected, f.Layers.Count - 1);
             }));
-            Click("Loop", () => {
-                Scene.Loop = !Scene.Loop;
-                Button("Loop").Foreground = Palette.Brush(Scene.Loop ? palette.Accent : palette.Muted);
-                Button("Loop").Background = Palette.Brush(Scene.Loop ? palette.Hover : palette.Panel);
-            });
+            Click("Loop", () => Edit(f => f.Loop = !f.Loop));
             Field("Duration", (f, text) => f.RunSeconds = Numbers.Read(text, "Duration"));
             Click("Plots", PlotOptions);
             Click("Trail", () => Ui.Options(Button("Trail"), Trails, (int)Scene.Active.Trail,

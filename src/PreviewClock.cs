@@ -24,10 +24,13 @@ namespace Bloch
                 position = elapsed;
                 return position;
             }
-            period += (dt - period) * .1;
+            // A delayed paint should not set the pace of the next several frames.
+            // Limit its influence on the period estimate, then pay back the elapsed
+            // time gradually. The playhead remains within 72 ms of wall time.
+            period += (Math.Min(dt, .050) - period) * .075;
             double predicted = position + period;
-            position = Math.Max(position, Numbers.Clamp(predicted + .15 * (elapsed - predicted),
-                elapsed - .040, elapsed + .012));
+            position = Math.Max(position, Numbers.Clamp(predicted + .1 * (elapsed - predicted),
+                elapsed - .072, elapsed + .012));
             return position;
         }
     }
