@@ -16,6 +16,17 @@ namespace Bloch
                 var dialog = owner.OwnedWindows.OfType<Window>().Single(w => w.IsVisible);
                 Check(dialog.Title == title, "dialog title");
                 var content = (FrameworkElement)dialog.Content;
+                if (title == "Export figure")
+                {
+                    var panel = (StackPanel)((ScrollViewer)content).Content;
+                    var fields = (StackPanel)panel.Children[1];
+                    var plots = fields.Children.OfType<CheckBox>().First();
+                    Check(plots.IsEnabled && plots.IsChecked == false, "plot export starts unchecked");
+                    plots.IsChecked = true;
+                    plots.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+                    Check(fields.Children.OfType<TextBlock>().Any(t => t.Text.StartsWith("88 × 139")), "dimensions follow selection");
+                    content.UpdateLayout();
+                }
                 Project.WriteFile(Path.GetFullPath("out/" + capture + ".png"), s =>
                     Export.WriteBitmap(content, (int)content.ActualWidth, (int)content.ActualHeight, s));
                 var box = (StackPanel)((ScrollViewer)content).Content;
@@ -62,7 +73,7 @@ namespace Bloch
             editor.ExportFigure();
             editor.Edit(f => { f.Dark = true; f.Orbit(); });
             string path = Path.GetFullPath("out/motion.gif");
-            editor.RenderAnimation(new Animation(editor.Scene, 240, 10, true, false), path);
+            editor.RenderAnimation(new Animation(editor.Scene, 240, 10, true, false, true), path);
             Check(File.ReadAllBytes(path).Last() == 0x3b, "animation worker");
             DialogCheck(owner, "Reload trajectory", "reload", true);
             editor.OpenFile(csv, true);

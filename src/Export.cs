@@ -9,12 +9,56 @@ using System.Xml;
 
 namespace Bloch
 {
+    // Keep the sphere square at the requested width. Plot rows extend the page downwards.
+    sealed class ExportPage
+    {
+        readonly Figure scene;
+        readonly bool transparent;
+        readonly PlotLayout plots;
+        DrawingGroup chart;
+        public readonly double Width = Projection.Size;
+        public readonly double Height;
+        public Artwork Sphere { get { return Projection.Compose(scene, transparent); } }
+        public bool HasPlots { get { return plots != null; } }
+        public Artwork Chart { get { return plots.Chart; } }
+        public Artwork Cursor { get { return plots.Cursor(scene.Time, false); } }
+
+        public static double PageHeight(int rows)
+        {
+            return Projection.Size + (rows == 0 ? 0 : 37 + rows * 112);
+        }
+
+        public ExportPage(Figure scene, bool transparent = false, bool includePlots = false)
+        {
+            this.scene = scene;
+            this.transparent = transparent;
+            int rows = includePlots ? scene.Plots.Count : 0;
+            Height = PageHeight(rows);
+            if (rows > 0) plots = new PlotLayout(scene, Width, Height - Width, true, transparent);
+        }
+
+        public int PixelHeight(int pixels) { return (int)Math.Round(pixels * Height / Width); }
+
+        public void Draw(DrawingContext dc)
+        {
+            dc.PushClip(new RectangleGeometry(new Rect(0, 0, Width, Width)));
+            Sphere.Draw(dc);
+            dc.Pop();
+            if (!HasPlots) return;
+            dc.PushTransform(new TranslateTransform(0, Width));
+            if (chart == null) chart = Chart.Drawing();
+            dc.DrawDrawing(chart);
+            Cursor.Draw(dc);
+            dc.Pop();
+        }
+    }
+
     static class Export
     {
         static string N(double n) { return n.ToString("0.#####", Numbers.Invariant); }
         static string Pair(Point p) { return N(p.X) + " " + N(p.Y); }
 
-        public static void Svg(Artwork art, Stream output, double mm)
+        public static void Svg(ExportPage art, Stream output, double mm)
         {
             const string ns = "http://www.w3.org/2000/svg";
             using (var xml = XmlWriter.Create(output, new XmlWriterSettings { Indent = true, Encoding = new UTF8Encoding(false) }))
@@ -26,54 +70,79 @@ namespace Bloch
                 set("height", N(mm * art.Height / art.Width) + "mm");
                 set("stroke-linecap", "round");
                 set("stroke-linejoin", "round");
-                foreach (var m in art.Marks)
+                if (art.HasPlots)
                 {
-                    var p = m.Points[0];
-                    if (m.Text != null)
-                    {
-                        xml.WriteStartElement("text", ns);
-                        var label = m.Label();
-                        set("x", N(p.X));
-                        set("y", N(m.TopLeft(label).Y + label.Baseline));
-                        set("font-family", "Cambria, Cambria Math, serif");
-                        set("font-size", N(m.Size));
-                        set("text-anchor", "middle");
-                        if (m.Italic) set("font-style", "italic");
-                    }
-                    else if (m.Radius > 0)
-                    {
-                        xml.WriteStartElement("circle", ns);
-                        set("cx", N(p.X));
-                        set("cy", N(p.Y));
-                        set("r", N(m.Radius));
-                    }
-                    else
-                    {
-                        xml.WriteStartElement("path", ns);
-                        set("d", "M" + string.Join(" L", m.Points.Select(Pair)) + (m.Fill == null ? "" : " Z"));
-                    }
-                    set("fill", m.Fill ?? "none");
-                    if (m.Stroke != null)
-                    {
-                        set("stroke", m.Stroke);
-                        set("stroke-width", N(m.Weight));
-                        if (m.Dashed) set("stroke-dasharray", N(4 * m.Weight) + " " + N(4 * m.Weight));
-                    }
-                    if (m.Text != null) xml.WriteString(m.Text);
+                    xml.WriteStartElement("svg", ns);
+                    set("id", "sphere");
+                    set("width", N(art.Width));
+                    set("height", N(art.Width));
+                    set("overflow", "hidden");
+                }
+                SvgMarks(art.Sphere, xml);
+                if (art.HasPlots)
+                {
+                    xml.WriteEndElement();
+                    xml.WriteStartElement("g", ns);
+                    set("id", "plots");
+                    set("transform", "translate(0 " + N(art.Width) + ")");
+                    SvgMarks(art.Chart, xml);
+                    SvgMarks(art.Cursor, xml);
                     xml.WriteEndElement();
                 }
                 xml.WriteEndElement();
             }
         }
 
-        public static void Png(Artwork art, Stream output, int pixels)
+        static void SvgMarks(Artwork art, XmlWriter xml)
+        {
+            const string ns = "http://www.w3.org/2000/svg";
+            Action<string, string> set = xml.WriteAttributeString;
+            foreach (var m in art.Marks)
+            {
+                var p = m.Points[0];
+                if (m.Text != null)
+                {
+                    xml.WriteStartElement("text", ns);
+                    var label = m.Label();
+                    set("x", N(p.X));
+                    set("y", N(m.TopLeft(label).Y + label.Baseline));
+                    set("font-family", "Cambria, Cambria Math, serif");
+                    set("font-size", N(m.Size));
+                    set("text-anchor", "middle");
+                    if (m.Italic) set("font-style", "italic");
+                }
+                else if (m.Radius > 0)
+                {
+                    xml.WriteStartElement("circle", ns);
+                    set("cx", N(p.X));
+                    set("cy", N(p.Y));
+                    set("r", N(m.Radius));
+                }
+                else
+                {
+                    xml.WriteStartElement("path", ns);
+                    set("d", "M" + string.Join(" L", m.Points.Select(Pair)) + (m.Fill == null ? "" : " Z"));
+                }
+                set("fill", m.Fill ?? "none");
+                if (m.Stroke != null)
+                {
+                    set("stroke", m.Stroke);
+                    set("stroke-width", N(m.Weight));
+                    if (m.Dashed) set("stroke-dasharray", N(4 * m.Weight) + " " + N(4 * m.Weight));
+                }
+                if (m.Text != null) xml.WriteString(m.Text);
+                xml.WriteEndElement();
+            }
+        }
+
+        public static void Png(ExportPage art, Stream output, int pixels)
         {
             var encoder = new PngBitmapEncoder();
             encoder.Frames.Add(BitmapFrame.Create(Render(art, pixels)));
             encoder.Save(output);
         }
 
-        public static BitmapSource Render(Artwork art, int pixels)
+        public static BitmapSource Render(ExportPage art, int pixels)
         {
             var drawing = new DrawingVisual();
             using (var dc = drawing.RenderOpen())
@@ -82,7 +151,7 @@ namespace Bloch
                 art.Draw(dc);
                 dc.Pop();
             }
-            return Raster(drawing, pixels, (int)Math.Round(pixels * art.Height / art.Width));
+            return Raster(drawing, pixels, art.PixelHeight(pixels));
         }
 
         public static void WriteBitmap(Visual source, int width, int height, Stream output)
@@ -136,14 +205,8 @@ namespace Bloch
             commands.AppendLine("h");
         }
 
-        // A single page of vector paths. Glyph outlines avoid external font dependencies.
-        public static void Pdf(Artwork art, Stream output, double mm)
+        static void PdfMarks(Artwork art, StringBuilder commands)
         {
-            double width = mm * 72 / 25.4, scale = width / art.Width;
-            string height = N(scale * art.Height);
-            var commands = new StringBuilder();
-            commands.AppendLine(N(scale) + " 0 0 -" + N(scale) + " 0 " + height + " cm");
-            commands.AppendLine("1 J 1 j");
             foreach (var m in art.Marks)
             {
                 if (m.Fill != null) commands.AppendLine(PdfColor(m.Fill) + " rg");
@@ -162,6 +225,25 @@ namespace Bloch
                     if (m.Fill != null) commands.AppendLine("h");
                 }
                 commands.AppendLine(m.Fill == null ? "S" : m.Stroke == null ? "f*" : "B*");
+            }
+        }
+
+        // A single page of vector paths. Glyph outlines avoid external font dependencies.
+        public static void Pdf(ExportPage art, Stream output, double mm)
+        {
+            double width = mm * 72 / 25.4, scale = width / art.Width;
+            string height = N(scale * art.Height);
+            var commands = new StringBuilder();
+            commands.AppendLine(N(scale) + " 0 0 -" + N(scale) + " 0 " + height + " cm");
+            commands.AppendLine("1 J 1 j");
+            commands.AppendLine("q 0 0 " + N(art.Width) + " " + N(art.Width) + " re W n");
+            PdfMarks(art.Sphere, commands);
+            commands.AppendLine("Q");
+            if (art.HasPlots)
+            {
+                commands.AppendLine("1 0 0 1 0 " + N(art.Width) + " cm");
+                PdfMarks(art.Chart, commands);
+                PdfMarks(art.Cursor, commands);
             }
             // All serialized bytes are ASCII, so character offsets equal byte offsets.
             var pdf = new StringBuilder("%PDF-1.4\n");

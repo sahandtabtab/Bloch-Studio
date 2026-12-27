@@ -148,6 +148,7 @@ namespace Bloch
             clear.Click += delegate { if (Scene.Plots.Count > 0) Edit(f => f.Plots.Clear()); };
             menu.Items.Add(clear);
             Button("Plots").ContextMenu = menu;
+            menu.Closed += delegate { Button("Plots").ContextMenu = null; };
             menu.IsOpen = true;
         }
 

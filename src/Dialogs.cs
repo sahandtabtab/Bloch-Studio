@@ -199,7 +199,7 @@ namespace Bloch
         {
             Stop();
             var form = new Form(window, Root, "Export figure", "Choose file…");
-            form.Note("The square figure excludes the editor and timeline. Stills use the current view. Animations follow camera keys over the full time range.");
+            form.Note("Stills use the current view. Animations follow the camera keys over the full time range.");
             var formats = new[] { "SVG · editable text", "PDF · vector outlines", "PNG · raster image",
                 "GIF · animation", "ZIP · PNG sequence" };
             int format = 0;
@@ -207,8 +207,21 @@ namespace Bloch
             var pixels = new TextBox { Text = "2048", IsEnabled = false };
             var fps = new TextBox { Text = "25", IsEnabled = false };
             var info = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 14 };
+            var dimensions = new TextBlock { FontSize = 15, Margin = new Thickness(0, 4, 0, 4) };
+            CheckBox include = null;
             CheckBox transparent = null;
             Action describe = () => {
+                if (include == null) return;
+                double w;
+                bool raster = format >= 2;
+                int rows = include.IsChecked == true ? Scene.Plots.Count : 0;
+                dimensions.Text = "";
+                if (double.TryParse(raster ? pixels.Text : mm.Text, System.Globalization.NumberStyles.Float,
+                    Numbers.Invariant, out w) && w > 0 && w <= 6000)
+                {
+                    double h = w * ExportPage.PageHeight(rows) / Projection.Size;
+                    dimensions.Text = Numbers.Short(w) + " × " + Numbers.Short(raster ? Math.Round(h) : h) + (raster ? " px" : " mm");
+                }
                 if (format < 3) { info.Text = ""; return; }
                 int hz;
                 if (Scene.Duration <= 0) { info.Text = "A still figure has no animation to export."; return; }
@@ -232,18 +245,30 @@ namespace Bloch
             form.Row("Width (mm)", mm);
             form.Row("Width (px)", pixels);
             form.Row("Frames / s", fps);
+            mm.TextChanged += delegate { describe(); };
+            pixels.TextChanged += delegate { describe(); };
             fps.TextChanged += delegate { describe(); };
+            include = form.Check(Scene.Plots.Count == 0 ? "Include plots (enable in Plots first)" :
+                "Include visible plots (" + Scene.Plots.Count + ")", false);
+            include.IsEnabled = Scene.Plots.Count > 0;
+            include.Click += delegate { describe(); };
             transparent = form.Check("Transparent background", false);
+            form.Add(dimensions);
             form.Add(info);
+            describe();
             double size = 0;
             Animation animation = null;
             if (!form.Accept(() => {
+                if (include.IsChecked == true && Scene.Plots.Any(c => c >= Channel.Separation)
+                    && Scene.Layers.Count(l => l.Visible) < 2)
+                    throw new InvalidDataException("Show two trajectories to export comparison plots.");
                 if (format >= 2)
                 {
                     size = Numbers.Range(Numbers.Read(pixels.Text, "Pixel width"), 64, 6000, "Pixel width");
                     if (size != (int)size) throw new InvalidDataException("Use a whole pixel count.");
                     if (format >= 3)
-                        animation = new Animation(Scene, (int)size, int.Parse(fps.Text, Numbers.Invariant), format == 3, transparent.IsChecked == true);
+                        animation = new Animation(Scene, (int)size, int.Parse(fps.Text, Numbers.Invariant),
+                            format == 3, transparent.IsChecked == true, include.IsChecked == true);
                 }
                 else size = Numbers.Range(Numbers.Read(mm.Text, "Width"), 5, 2000, "Width");
             })) return;
@@ -252,7 +277,7 @@ namespace Bloch
                 FileName = "Figure." + ext, OverwritePrompt = true };
             if (save.ShowDialog(window) != true) return;
             if (animation != null) { RenderAnimation(animation, save.FileName); return; }
-            var art = Projection.Compose(Scene, transparent.IsChecked == true);
+            var art = new ExportPage(Scene, transparent.IsChecked == true, include.IsChecked == true);
             Project.WriteFile(save.FileName, output => {
                 if (format == 0) Export.Svg(art, output, size);
                 else if (format == 1) Export.Pdf(art, output, size);

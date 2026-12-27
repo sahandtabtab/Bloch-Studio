@@ -17,6 +17,7 @@ namespace Bloch
         {
             var f = Bloch.Example.Create();
             PreviewCheck(f.Copy());
+            PanelExports();
             var p = new Palette(false);
             var sample = f.Active.Value(f.Time);
             foreach (var cam in new[] { Camera.Home, new Camera(0, 0, 1), new Camera(-2, Math.PI / 2, 1.6) })
@@ -31,8 +32,8 @@ namespace Bloch
                 Check(f.Active.Value(f.Time) == sample, "camera independent");
             }
             f.View = Camera.Home;
-            var page = Projection.Compose(f);
-            var north = new Projection(f.View, p, page).Project(new V(0, 0, 1));
+            var page = new ExportPage(f);
+            var north = new Projection(f.View, p, page.Sphere).Project(new V(0, 0, 1));
             Check(north.Y < Projection.Center.Y, "positive Z up");
             Project.WriteFile(Path.GetFullPath("out/example.svg"), s => Export.Svg(page, s, 88));
             var doc = XDocument.Load("out/example.svg");
@@ -46,7 +47,7 @@ namespace Bloch
             Project.WriteFile(Path.GetFullPath("out/example.png"), s => Export.Png(page, s, 640));
             using (var png = new MemoryStream())
             {
-                Export.Png(Projection.Compose(f, true), png, 300);
+                Export.Png(new ExportPage(f, true), png, 300);
                 png.Position = 0;
                 var frame = BitmapFrame.Create(png);
                 byte[] pixel = new byte[4];
@@ -116,7 +117,7 @@ namespace Bloch
                 using (var dc = visual.RenderOpen()) preview.Draw(dc);
                 var actual = new RenderTargetBitmap(640, 640, 96, 96, PixelFormats.Pbgra32);
                 actual.Render(visual);
-                var expected = Export.Render(Projection.Compose(f), 640);
+                var expected = Export.Render(new ExportPage(f), 640);
                 var a = new int[640 * 640];
                 var b = new int[a.Length];
                 actual.CopyPixels(a, 640 * 4, 0);

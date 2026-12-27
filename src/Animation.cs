@@ -14,17 +14,18 @@ namespace Bloch
         readonly Figure scene;
         readonly double start;
         readonly int pixels, fps;
-        readonly bool gif, transparent;
+        readonly bool gif, transparent, includePlots;
         public readonly int Count;
 
-        public Animation(Figure source, int pixels, int fps, bool gif, bool transparent)
+        public Animation(Figure source, int pixels, int fps, bool gif, bool transparent, bool includePlots = false)
         {
             if (source.Duration <= 0) throw new InvalidDataException("Import multiple samples to export an animation.");
             scene = source.Copy();
             this.pixels = pixels;
             this.fps = fps;
             this.gif = gif;
-            this.transparent = transparent;
+            this.transparent = transparent && !gif;
+            this.includePlots = includePlots;
             Numbers.Range(fps, 1, gif ? 50 : 120, "Frames per second");
             if (gif && 100 % fps != 0)
                 throw new InvalidDataException("Choose a GIF rate of 1, 2, 4, 5, 10, 20, 25 or 50 fps for exact frame delays.");
@@ -39,13 +40,14 @@ namespace Bloch
 
         public void Write(Stream output, Action<int> progress)
         {
+            var page = new ExportPage(scene, transparent, includePlots);
             if (gif)
             {
-                var stream = new GifStream(output, pixels, 100 / fps, scene.Loop, new Palette(scene.Dark));
+                var stream = new GifStream(output, pixels, page.PixelHeight(pixels), 100 / fps, scene.Loop, new Palette(scene.Dark));
                 for (int i = 0; i < Count; i++)
                 {
                     scene.Seek(Time(i));
-                    stream.Frame(Export.Render(Projection.Compose(scene), pixels));
+                    stream.Frame(Export.Render(page, pixels));
                     progress(i + 1);
                 }
                 stream.End();
@@ -61,7 +63,7 @@ namespace Bloch
                         // The Windows PNG encoder seeks while writing. ZIP entry streams are forward-only.
                         using (var png = new MemoryStream())
                         {
-                            Export.Png(Projection.Compose(scene, transparent), png, pixels);
+                            Export.Png(page, png, pixels);
                             using (var frame = file.Open()) png.WriteTo(frame);
                         }
                         progress(i + 1);
@@ -82,7 +84,7 @@ namespace Bloch
         readonly int[] pixels;
         readonly byte[] indices;
 
-        public GifStream(Stream output, int side, int delay, bool loop, Palette inks)
+        public GifStream(Stream output, int width, int height, int delay, bool loop, Palette inks)
         {
             // Preserve exact flat backgrounds and use the same shades across all frames.
             // Quantizing each frame independently makes stationary paper and axes shimmer.
@@ -91,13 +93,13 @@ namespace Bloch
                 for (int i = 1; i <= 32; ++i) colors.Add(Palette.Rgb(inks.Tone(color, i / 32.0)));
             for (int i = 1; i <= 62; ++i) colors.Add(Palette.Rgb(inks.Tone(inks.Ink, i / 62.0)));
             palette = new BitmapPalette(colors);
-            pixels = new int[side * side];
-            indices = new byte[side * side];
+            pixels = new int[width * height];
+            indices = new byte[pixels.Length];
             writer = new BinaryWriter(output, Encoding.ASCII, true);
             this.delay = (ushort)delay;
             writer.Write(Encoding.ASCII.GetBytes("GIF89a"));
-            writer.Write((ushort)side);
-            writer.Write((ushort)side);
+            writer.Write((ushort)width);
+            writer.Write((ushort)height);
             writer.Write(new byte[] { 0x70, 0, 0 });
             if (loop)
             {

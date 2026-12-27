@@ -4,7 +4,7 @@ Make a Bloch-sphere figure or animation from measured or simulated XYZ trajector
 
 **Bloch Studio requires Windows with .NET Framework 4.8 or newer.** The framework must be installed on each PC where you run the app.
 
-![The editor with a synthetic comparison and the X component over time](docs/editor.png)
+![The default editor with a synthetic comparison and a slim scrubber](docs/editor.png)
 
 ## Run the Windows app
 
@@ -13,10 +13,18 @@ Copy **`dist/BlochStudio.exe`** to the PC and double-click it. This is the only 
 If you have the source checkout, [build it locally](#build-and-check) to create the executable. Build outputs are excluded from Git.
 
 1. Press **Space** to animate the built-in synthetic example. Drag the sphere to orbit, scroll to zoom and click the zoom percentage to fit. **Home** above the figure resets the camera.
-2. Drag along the graph to scrub. Select **Import** or drop a CSV onto the editor. Check the column mapping and timing. The first import replaces the example. Further imports add overlays.
+2. Drag the slim time bar to scrub. Select **Import** or drop a CSV onto the editor. Check the column mapping and timing. The first import replaces the example. Further imports add overlays.
 3. Select a dataset to edit its name, color, vector, tip, trail, scale, interpolation or time offset. The eye toggles visibility. **Reload** lets you pick a new CSV while retaining the layer’s styling.
-4. Choose a component, magnitude, vector separation or angular deviation above the graph. Comparisons use the first two visible trajectories in list order. Angles are undefined when either vector has zero length.
-5. Use **Save** to write a portable `.bloch` project. **Export** writes the square figure without the editor, graph or legend.
+4. Open **Plots** beside the speed control to choose one or more synchronized panels.
+5. Use **Save** to write a portable `.bloch` project. **Export** can include the visible plots below the sphere.
+
+## Synchronized plots
+
+New figures open with the plots hidden. Check individual entries in **Plots** to stack them in selection order, or use **Show X, Y and Z** for three component panels. Drag anywhere on any plot to move the shared playhead. **Hide all plots** restores the slim time bar. Projects remember the selection. Older projects reopen with their previous single panel.
+
+![Three synchronized component panels beneath the sphere](docs/plots.png)
+
+Each component and magnitude panel shows the visible trajectories in their own colors and line or point styles. Vector separation (|ΔM|) and angular deviation (θ) compare the first two visible trajectories in list order. Angles are undefined when either vector has zero length.
 
 ## CSV data
 
@@ -41,7 +49,9 @@ The version 1 project is XML with embedded samples, style settings, camera keys 
 
 ## Camera and playback
 
-Move the playhead, orbit or zoom and press **K** to record the view. Repeat at another time, then play. Click a diamond along the graph to return to a key. Press **K** again to update it after changing the view. Use **Camera** (the diamond button on narrow windows) to remove keys, change easing or create a 360° orbit. The orbit replaces existing keys and can be undone.
+Move the playhead, orbit or zoom and press **K** to record the view. Repeat at another time, then play. Click a diamond on the scrubber or above the plots to return to a key. Press **K** again to update it after changing the view. Use **Camera** (the diamond button on narrow windows) to remove keys, change easing or create a 360° orbit. The orbit replaces existing keys and can be undone.
+
+Playback follows the display refresh and elapsed time. A stationary camera lets the app reuse completed sections of long trails. For a sparse dataset, **Hold samples** intentionally moves in steps. Choose **Linear XYZ** only when interpolating between those measurements is appropriate.
 
 The camera follows the shortest azimuth change between keys and interpolates zoom multiplicatively. Add intermediate keys for a longer turn. A manual view change between keys stays in effect until the next seek. Record the view to keep it in an animation.
 
@@ -58,13 +68,15 @@ The camera follows the shortest azimuth change between keys and interpolates zoo
 
 ## Export
 
+By default every format exports the square sphere view. Select panels under **Plots**, then check **Include visible plots** in **Export** to add them with a shared time axis and playhead. The cursor follows the animation in GIF and PNG sequences. The requested width stays fixed and the height grows with each panel. The dialog shows the final dimensions. Editor controls, camera key diamonds and the editor legend stay out of the file.
+
 | Format | Options |
 | --- | --- |
 | SVG | Physical width in mm, editable paths and text |
 | PDF | Physical width in mm, vector geometry and outlined glyphs |
-| PNG | 64–6000 pixels per side |
-| Animated GIF | 64–1600 pixels, opaque background, loop or play once |
-| ZIP of PNG frames | 64–4096 pixels, 1–120 fps, numbered from zero |
+| PNG | 64–6000 pixels wide |
+| Animated GIF | 64–1600 pixels wide, opaque background, loop or play once |
+| ZIP of PNG frames | 64–4096 pixels wide, 1–120 fps, numbered from zero |
 
 Transparent backgrounds are available for all formats except GIF. SVG text uses installed fonts, so spacing can vary across machines. Use PDF to preserve glyph shapes.
 
@@ -86,6 +98,8 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -Test
 
 The script uses the Windows Framework C# compiler and embeds the editor layout and icon. It writes the standalone app to `dist` and local test images and compiler output to `out`. Omit `-Test` for a build only. After a test build, run `.\out\Checks.exe --windows` from the repository root in an interactive session to exercise native dialogs and the animation worker with synthetic data.
 
+Run `.\out\Checks.exe --benchmark` after a test build to measure offscreen frame preparation for the example, an orbit, a dense trajectory and the three-panel layout. These timings exclude GPU presentation and monitor refresh.
+
 ## Current scope
 
-This first Windows build supports one sphere with CSV overlays. Multi-panel layouts, spatial ensembles, NPY/NPZ import, LaTeX typesetting and MP4/WebM output remain future work. Physics simulations and experimental processing happen upstream.
+This Windows build supports one sphere with CSV overlays and up to six synchronized plots. Multi-sphere layouts, spatial ensembles, NPY/NPZ import, LaTeX typesetting and MP4/WebM output remain future work. Physics simulations and experimental processing happen upstream.
