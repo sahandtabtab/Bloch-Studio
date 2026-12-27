@@ -40,8 +40,22 @@ namespace Bloch
             editor.Edit(f => f.Plots.AddRange(new[] { Channel.Theta, Channel.Phi }));
             Capture(root, 1400, 880, "angle-plots");
             click("Undo");
-            click("Theme");
+            editor.Edit(f => f.Theme = 1);
             Capture(root, 1180, 760, "angles-dark");
+            foreach (int theme in new[] { 2, 3 })
+            {
+                editor.Edit(f => f.Theme = theme);
+                var p = new Palette(editor.Scene);
+                Check(p.Minimal && p.Paper == (theme == 2 ? "#F8F8F8" : "#141414"), "minimal paper");
+                using (var file = new MemoryStream())
+                {
+                    Project.Save(editor.Scene, file);
+                    file.Position = 0;
+                    Check(Project.Load(file).Theme == theme, "save minimal palette");
+                }
+                Capture(root, 1400, 880, theme == 2 ? "minimal-light" : "minimal-dark");
+                click("Undo");
+            }
             click("Undo");
             click("Undo");
             Check(!editor.Scene.Angles && angles.IsChecked == false, "undo angles");
@@ -56,7 +70,7 @@ namespace Bloch
             Check(layout.Cursor(6.8, false).Marks.FindAll(m => m.Radius > 0 && m.Points[0].X == x).Count == 4,
                 "playhead and three component markers share time");
             click("Undo");
-            click("Theme");
+            editor.Edit(f => f.Dark = !f.Dark);
             editor.Edit(f => { f.Orbit(); f.Seek(6.8); });
             Capture(root, 1180, 700, "dark");
             var plot = (Grid)root.FindName("Plot");
@@ -89,7 +103,7 @@ namespace Bloch
             var before = editor.Scene;
             Invalid(() => editor.Edit(f => f.Active.Scale = -1));
             Check(editor.Scene == before, "failure preserves previous figure");
-            click("Theme");
+            editor.Edit(f => f.Dark = !f.Dark);
             root.SetValue(System.Windows.Documents.TextElement.FontFamilyProperty, new System.Windows.Media.FontFamily("Cambria"));
             Capture(root, 980, 620, "compact");
             editor.Edit(f => f.Plots.AddRange(new[] { Channel.Y, Channel.Z, Channel.Length, Channel.Angle,

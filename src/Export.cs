@@ -39,7 +39,7 @@ namespace Bloch
         }
 
         public int PixelHeight(int pixels) { return (int)Math.Round(pixels * Height / Width); }
-        public Brush Paper { get { return Palette.Brush(new Palette(scene.Dark).Paper); } }
+        public Brush Paper { get { return Palette.Brush(new Palette(scene).Paper); } }
 
         public void Draw(DrawingContext dc)
         {

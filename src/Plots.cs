@@ -59,7 +59,7 @@ namespace Bloch
             start = scene.Start;
             duration = scene.Duration;
             visible = scene.Layers.Where(l => l.Visible).ToArray();
-            ink = new Palette(scene.Dark);
+            ink = new Palette(scene);
             Chart = new Artwork(width, height);
             if (scene.Plots.Count == 0)
             {
@@ -124,7 +124,7 @@ namespace Bloch
                 var text = row.Channel == Channel.Length ? "|M|" : row.Channel == Channel.Angle ? "α" : "|ΔM|";
                 Chart.Text(new Point(x, y), text, font, ink.Ink, true);
             }
-            for (int i = 0; i <= divisions; i++)
+            for (int i = 0; !ink.Minimal && i <= divisions; i++)
             {
                 double tick = left + span * i / divisions;
                 Chart.Line(new Point(tick, row.Top), new Point(tick, row.Bottom), ink.Rule, .8);
@@ -133,8 +133,9 @@ namespace Bloch
             {
                 double v = row.Low + (row.High - row.Low) * i / 2;
                 double pos = row.Y(v);
-                Chart.Line(new Point(left, pos), new Point(left + span, pos),
-                    i == 1 ? ink.Tone(ink.Muted, .5) : ink.Rule, .9);
+                if (!ink.Minimal || v == 0)
+                    Chart.Line(new Point(left, pos), new Point(left + span, pos),
+                        !ink.Minimal && i == 1 ? ink.Tone(ink.Muted, .5) : ink.Rule, .9);
                 if (i == 1 && row.Bottom - row.Top < 39) continue;
                 Chart.Text(new Point((x + 18 + left) / 2, pos), v.ToString("G3", Numbers.Invariant) +
                     (row.Channel.IsDirection() || row.Channel == Channel.Angle ? "°" : ""), exporting ? 14 : 12, ink.Muted);

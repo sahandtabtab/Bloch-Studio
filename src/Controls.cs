@@ -15,6 +15,7 @@ namespace Bloch
         static readonly Channel[] Components = { Channel.X, Channel.Y, Channel.Z };
         static readonly double[] Weights = { .5, .75, 1, 1.25, 1.5, 2, 3 };
         static readonly string[] ColorNames = { "Blue", "Amber", "Violet", "Teal", "Rose", "Slate" };
+        static readonly string[] Themes = { "Classic Light", "Classic Dark", "Minimal Light", "Minimal Dark" };
         readonly TextBlock[] values = new TextBlock[4];
 
         void Toggle(string id, Action<Figure, bool> change)
@@ -53,7 +54,9 @@ namespace Bloch
             Click("Reload", () => Import(true));
             Click("Save", Save);
             Click("Export", ExportFigure);
-            Click("Theme", () => Edit(f => f.Dark = !f.Dark));
+            Click("Theme", () => Ui.Options(Button("Theme"), Themes, Scene.Theme, i => {
+                if (i != Scene.Theme) Edit(f => f.Theme = i);
+            }));
             Click("Undo", () => Restore(undo, redo));
             Click("Redo", () => Restore(redo, undo));
             Click("Home", () => SetCamera(Camera.Home));
@@ -147,10 +150,14 @@ namespace Bloch
         void Refresh()
         {
             updating = true;
-            if (palette == null || palette.Dark != Scene.Dark)
+            if (palette == null || palette.Dark != Scene.Dark || palette.Minimal != Scene.Minimal)
             {
-                palette = new Palette(Scene.Dark);
+                palette = new Palette(Scene);
                 Ui.Apply(Root, palette);
+                Find<Border>("TopBar").BorderThickness = new Thickness(0, 0, 0, Scene.Minimal ? 0 : 1);
+                foreach (string side in new[] { "Left", "Right" })
+                    Find<Border>(side).BorderThickness = Scene.Minimal ? new Thickness(0) :
+                        (side == "Left" ? new Thickness(0, 0, 1, 0) : new Thickness(1, 0, 0, 0));
             }
             var l = Scene.Active;
             Text("Title").Text = Scene.Demo ? "Trajectory comparison" : fileName;
@@ -161,7 +168,7 @@ namespace Bloch
             Button("Duplicate").IsEnabled = Scene.Layers.Count < Figure.MaxLayers;
             Button("Camera").IsEnabled = Button("Play").IsEnabled = Button("Prev").IsEnabled = Button("Next").IsEnabled = Scene.Duration > 0;
             CameraButton();
-            Ui.ButtonText(Button("Theme"), Scene.Dark ? "Sun" : "Moon", Scene.Dark ? "Light" : "Dark");
+            Ui.SelectText(Button("Theme"), Themes[Scene.Theme]);
             Button("Loop").Foreground = Palette.Brush(Scene.Loop ? palette.Accent : palette.Muted);
             Button("Loop").Background = Palette.Brush(Scene.Loop ? palette.Hover : palette.Panel);
             Ui.SelectText(Button("Trail"), Trails[(int)l.Trail]);
@@ -316,7 +323,8 @@ namespace Bloch
                 var fill = Palette.Brush(palette.Colors[i]);
                 dot.Children.Add(new Ellipse { Width = 18, Height = 18, Fill = fill });
                 if (Scene.Active.Color == i) dot.Children.Add(new Ellipse { Stroke = fill, StrokeThickness = 1.4 });
-                var button = new Button { Content = dot, ToolTip = ColorNames[i], Padding = new Thickness(0) };
+                var button = new Button { Content = dot, ToolTip = Scene.Minimal ? "Tone " + (i + 1) : ColorNames[i],
+                    Padding = new Thickness(0) };
                 button.Click += delegate { Edit(f => f.Active.Color = choice); };
                 colors.Children.Add(button);
             }

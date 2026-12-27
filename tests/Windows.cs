@@ -108,10 +108,20 @@ namespace Bloch
             play.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             PlayFor(550);
             Check(editor.Scene.Time > before && editor.Scene.Time < editor.Scene.End, "display-synchronized playback");
-            Action<string> click = key => ((Button)editor.Root.FindName(key)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Action<string> click = key => {
+                var button = (Button)editor.Root.FindName(key);
+                button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                if (key != "Theme") return;
+                var themes = button.ContextMenu;
+                Check(themes != null && themes.Items.Count == 4, "four theme choices");
+                themes.IsOpen = false;
+                double whenSelected = editor.Scene.Time;
+                ((MenuItem)themes.Items[editor.Scene.Dark ? 0 : 1]).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                Near(editor.Scene.Time, whenSelected, "changing the palette preserves time");
+            };
             double at = editor.Scene.Time;
             click("Theme");
-            Check(editor.Playing && editor.Scene.Dark && editor.Scene.Time == at, "theme keeps the live playhead");
+            Check(editor.Playing && editor.Scene.Dark && editor.Scene.Time >= at, "theme keeps the live playhead");
             click("Undo");
             Check(editor.Playing && !editor.Scene.Dark, "undo keeps playing");
             click("Redo");
@@ -121,6 +131,7 @@ namespace Bloch
             Check(editor.Playing && editor.Scene.Dark && editor.Scene.Layers.Count == 2, "editing keeps playing");
             click("Theme");
             click("Home");
+            at = editor.Scene.Time;
             var duration = (TextBox)editor.Root.FindName("Duration");
             duration.RaiseEvent(new KeyboardFocusChangedEventArgs(Keyboard.PrimaryDevice, Environment.TickCount, null, duration)
                 { RoutedEvent = Keyboard.GotKeyboardFocusEvent });
@@ -167,6 +178,13 @@ namespace Bloch
             Check(!editor.Playing, "explicit pause");
             click("Theme");
             CapturePopup(plots, "plots-dark", true);
+            var themeButton = (Button)editor.Root.FindName("Theme");
+            themeButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var themeMenu = themeButton.ContextMenu;
+            themeMenu.IsOpen = false;
+            ((MenuItem)themeMenu.Items[3]).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            Check(editor.Scene.Minimal && editor.Scene.Dark, "choose Minimal Dark from menu");
+            click("Undo");
             foreach (string id in new[] { "Sampling", "Trail", "Width", "Camera" })
                 CapturePopup((Button)editor.Root.FindName(id), id.ToLowerInvariant() + "-dark", true);
             click("Theme");

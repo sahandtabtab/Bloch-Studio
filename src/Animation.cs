@@ -79,7 +79,7 @@ namespace Bloch
             var page = new ExportPage(scene, transparent, includePlots);
             if (plan.Format == MovieFormat.Gif)
             {
-                var stream = new GifStream(output, pixels, page.PixelHeight(pixels), scene.Loop, new Palette(scene.Dark));
+                var stream = new GifStream(output, pixels, page.PixelHeight(pixels), scene.Loop, new Palette(scene));
                 for (int i = 0; i < Count; i++)
                 {
                     Sample(i);

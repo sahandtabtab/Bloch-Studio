@@ -257,6 +257,7 @@ namespace Bloch
             form.Row("Width (px)", pixels);
             form.Row("Duration (s)", seconds);
             form.Row("Target fps", fps);
+            form.Choice("Figure theme", Themes, snapshot.Theme, i => snapshot.Theme = i);
             mm.TextChanged += delegate { describe(); };
             pixels.TextChanged += delegate { describe(); };
             fps.TextChanged += delegate { describe(); };

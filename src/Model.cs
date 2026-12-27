@@ -156,7 +156,12 @@ namespace Bloch
         public Camera View = Camera.Home;
         public SortedList<double, Camera> Keys = new SortedList<double, Camera>();
         public bool Ease = true;
-        public bool Axes = true, Labels = true, Equator = true, Grid, Projection, Angles, Dark;
+        public bool Axes = true, Labels = true, Equator = true, Grid, Projection, Angles, Dark, Minimal;
+        public int Theme
+        {
+            get { return (Minimal ? 2 : 0) + (Dark ? 1 : 0); }
+            set { Minimal = value >= 2; Dark = value % 2 != 0; }
+        }
         public bool Demo;
         public double Time;
         public double Start { get { return Layers.Min(x => x.Start); } }

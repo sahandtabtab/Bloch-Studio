@@ -263,7 +263,7 @@
         <Button x:Name="Undo" ToolTip="Undo  Ctrl+Z"/>
         <Button x:Name="Redo" ToolTip="Redo  Ctrl+Y"/>
         <Border Style="{StaticResource Bar}"/>
-        <Button x:Name="Theme" ToolTip="Switch light and dark themes"/>
+        <Button x:Name="Theme" ToolTip="Choose the editor and figure theme" FontSize="15"/>
         <Border Style="{StaticResource Bar}"/>
         <Button x:Name="Open" ToolTip="Open a project  Ctrl+O"/>
         <Button x:Name="Save" ToolTip="Save a portable project  Ctrl+S"/>

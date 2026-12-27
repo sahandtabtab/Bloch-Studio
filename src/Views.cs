@@ -111,7 +111,7 @@ namespace Bloch
         public SpherePreview(Figure scene)
         {
             this.scene = scene;
-            colors = new Palette(scene.Dark);
+            colors = new Palette(scene);
         }
 
         public void Draw(DrawingContext dc, DrawingVisual paper = null)

@@ -12,10 +12,24 @@ namespace Bloch
         public readonly string[] Colors;
         public string Polar { get { return Colors[1]; } }
         public string Azimuth { get { return Colors[3]; } }
-        public readonly bool Dark;
-        public Palette(bool dark)
+        public readonly bool Dark, Minimal;
+        public Palette(Figure f) : this(f.Dark, f.Minimal) { }
+        public Palette(bool dark, bool minimal = false)
         {
             Dark = dark;
+            Minimal = minimal;
+            if (minimal)
+            {
+                Paper = Panel = Shell = dark ? "#141414" : "#F8F8F8";
+                Ink = dark ? "#F2F2F2" : "#171717";
+                Muted = dark ? "#AAAAAA" : "#575757";
+                Rule = Tone(Ink, .14);
+                Control = Tone(Ink, .04);
+                Hover = Tone(Ink, .095);
+                Accent = dark ? "#C4C4C4" : "#393939";
+                Colors = new[] { Ink, Muted, Tone(Ink, .84), Tone(Ink, .54), Tone(Ink, .75), Tone(Ink, .45) };
+                return;
+            }
             Paper = dark ? "#121619" : "#FAF9F4";
             Panel = dark ? "#191E22" : "#FFFEFA";
             Ink = dark ? "#F2F1E8" : "#18293B";

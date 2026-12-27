@@ -161,7 +161,7 @@ namespace Bloch
 
         public static Artwork Compose(Figure f, bool transparent = false)
         {
-            var colors = new Palette(f.Dark);
+            var colors = new Palette(f);
             var art = new Artwork(Size, Size);
             var lens = new Projection(f.View, colors, art);
             lens.Background(f, transparent);

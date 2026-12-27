@@ -23,7 +23,7 @@ namespace Bloch
             var root = new XElement("bloch", Attr("version", 1), Attr("time", f.Time), Attr("selected", f.Selected),
                 Attr("speed", legacyRate), Attr("loop", f.Loop), Attr("channel", f.Plots.Count > 0 ? f.Plots[0] : Channel.Z),
                 Attr("plots", string.Join(",", f.Plots)),
-                Attr("dark", f.Dark), Attr("axes", f.Axes), Attr("labels", f.Labels), Attr("equator", f.Equator),
+                Attr("dark", f.Dark), Attr("minimal", f.Minimal), Attr("axes", f.Axes), Attr("labels", f.Labels), Attr("equator", f.Equator),
                 Attr("grid", f.Grid), Attr("projection", f.Projection), Attr("angles", f.Angles),
                 Attr("yaw", f.View.Yaw), Attr("pitch", f.View.Pitch), Attr("zoom", f.View.Zoom), Attr("ease", f.Ease));
             if (f.RunSeconds.HasValue) root.Add(Attr("playSeconds", f.RunSeconds.Value));
@@ -75,6 +75,7 @@ namespace Bloch
             var f = new Figure {
                 Time = Number(root, "time"), Selected = Integer(root, "selected"),
                 Loop = Bool(root, "loop"), Dark = Bool(root, "dark"),
+                Minimal = root.Attribute("minimal") != null && Bool(root, "minimal"),
                 Ease = root.Attribute("ease") == null || Bool(root, "ease"),
                 Axes = Bool(root, "axes"), Labels = Bool(root, "labels"), Equator = Bool(root, "equator"),
                 Grid = Bool(root, "grid"), Projection = Bool(root, "projection"),
