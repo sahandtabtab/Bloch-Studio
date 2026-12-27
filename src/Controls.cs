@@ -164,6 +164,7 @@ namespace Bloch
             Button("Undo").IsEnabled = undo.Count > 0;
             Button("Redo").IsEnabled = redo.Count > 0;
             Button("Remove").IsEnabled = Scene.Layers.Count > 1;
+            Button("Reload").IsEnabled = Button("Sampling").IsEnabled = l.Run == null;
             Button("Import").IsEnabled = Scene.Demo || Scene.Layers.Count < Figure.MaxLayers;
             Button("Duplicate").IsEnabled = Scene.Layers.Count < Figure.MaxLayers;
             Button("Camera").IsEnabled = Button("Play").IsEnabled = Button("Prev").IsEnabled = Button("Next").IsEnabled = Scene.Duration > 0;
@@ -173,7 +174,7 @@ namespace Bloch
             Button("Loop").Background = Palette.Brush(Scene.Loop ? palette.Hover : palette.Panel);
             Ui.SelectText(Button("Trail"), Trails[(int)l.Trail]);
             Ui.SelectText(Button("Width"), Times(l.Width));
-            Ui.SelectText(Button("Sampling"), Modes[(int)l.Sampling]);
+            Ui.SelectText(Button("Sampling"), l.Run == null ? Modes[(int)l.Sampling] : "Spin evolution");
             var duration = Find<TextBox>("Duration");
             duration.IsEnabled = Scene.Duration > 0;
             duration.Text = duration.IsEnabled ? Numbers.Exact(Scene.PlaybackSeconds) : "—";

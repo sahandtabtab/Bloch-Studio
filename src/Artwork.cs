@@ -51,10 +51,25 @@ namespace Bloch
 
         public string Tone(string color, double strength)
         {
-            var fg = Rgb(color);
-            var bg = Rgb(Paper);
+            return Blend(Paper, color, strength);
+        }
+
+        static string Blend(string from, string to, double strength)
+        {
+            var fg = Rgb(to);
+            var bg = Rgb(from);
             Func<byte, byte, byte> mix = (a, b) => (byte)Math.Round(a * strength + b * (1 - strength));
             return string.Format("#{0:X2}{1:X2}{2:X2}", mix(fg.R, bg.R), mix(fg.G, bg.G), mix(fg.B, bg.B));
+        }
+
+        readonly string[] ramp = new string[65];
+        public string Ramp(double fraction)
+        {
+            int i = (int)Math.Round(Numbers.Clamp(fraction, 0, 1) * 64);
+            if (ramp[i] == null)
+                ramp[i] = Minimal ? Tone(Ink, .24 + .68 * i / 64) :
+                    i < 32 ? Blend(Colors[2], Colors[3], i / 32.0) : Blend(Colors[3], Colors[1], (i - 32) / 32.0);
+            return ramp[i];
         }
 
         public static SolidColorBrush Brush(string hex)

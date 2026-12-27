@@ -1,0 +1,260 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using V = System.Windows.Media.Media3D.Vector3D;
+
+namespace Bloch
+{
+    enum Sweep { Single, Rabi, Detuning, Grid, Custom }
+    enum SpinStyle { Vectors, Tips, Mean }
+    enum Gradient { Offset, Amplitude }
+
+    // X and Y share an RF calibration. Detuning is always an additive angular frequency.
+    // A member stores (RF gain, additional offset in rad/s, weight).
+    sealed class Sequence
+    {
+        public Track Input;
+        public V Initial = new V(0, 0, 1);
+        public bool Normalized = true, Linked = true, Gaussian;
+        public double XY = 2000 * Math.PI, Z = 2000 * Math.PI, Detuning;
+        public double Limit = 1;
+        public Sampling Mode = Sampling.Hold;
+        public Sweep Sweep;
+        public int Count = 41;
+        public double MinGain = .8, MaxGain = 1.2, MinOffset = -5000, MaxOffset = 5000;
+        public V[] Custom;
+        public double Duration { get { return Input.End - Input.Start; } }
+        public Sequence Copy() { return (Sequence)MemberwiseClone(); }
+
+        public static Sequence Example(int example)
+        {
+            var s = new Sequence();
+            // One millisecond, with edges aligned to the 2.5 microsecond grid.
+            var times = new double[401];
+            var values = new V[times.Length];
+            for (int i = 0; i < times.Length; ++i)
+            {
+                times[i] = .001 * i / 400;
+                if (example == 1 && i >= 100 && i < 300) values[i].X = 1;
+                if (example == 2 && i >= 20 && i < 120) values[i].Y = 1;
+                if (example == 3 && i >= 190 && i < 210) values[i].X = 1;
+            }
+            if (example == 2 || example == 3)
+            {
+                s.Sweep = Sweep.Detuning;
+                if (example == 3)
+                {
+                    s.Initial = new V(1, 0, 0);
+                    s.XY = s.Z = Math.PI / .00005;
+                    s.MinOffset = -8000;
+                    s.MaxOffset = 8000;
+                }
+            }
+            s.Input = new Track(times, values);
+            return s;
+        }
+
+        public V Calibrate(V u)
+        {
+            if (Normalized) u = new V(u.X * XY, u.Y * XY, u.Z * (Linked ? XY : Z));
+            u.Z += Detuning;
+            return u;
+        }
+
+        public void ConvertUnits(bool normalized)
+        {
+            if (Normalized == normalized) return;
+            if (normalized && (XY == 0 || (!Linked && Z == 0)))
+                throw new InvalidDataException("Set nonzero calibration factors before converting to normalized controls.");
+            double a = normalized ? 1 / XY : XY;
+            double b = Linked ? a : normalized ? 1 / Z : Z;
+            Input = Transform(Input, v => new V(v.X * a, v.Y * a, v.Z * b));
+            Normalized = normalized;
+            FitRange();
+        }
+
+        public static Track Transform(Track input, Func<V, V> convert)
+        {
+            var rows = Enumerable.Range(0, input.Count);
+            return new Track(rows.Select(input.Time), rows.Select(i => convert(input.At(i))));
+        }
+
+        public void FitRange()
+        {
+            Limit = 0;
+            for (int i = 0; i < Input.Count; i++)
+            {
+                var v = Input.At(i);
+                Limit = Math.Max(Limit, Math.Max(Math.Abs(v.X), Math.Max(Math.Abs(v.Y), Math.Abs(v.Z))));
+            }
+            if (Limit == 0) Limit = Normalized ? 1 : Math.Max(1, XY);
+        }
+
+        public V[] Members()
+        {
+            if (Sweep == Sweep.Single) return new[] { new V(1, 0, 1) };
+            if (Sweep == Sweep.Custom)
+            {
+                if (Custom == null || Custom.Length == 0 || Custom.Length > 1024)
+                    throw new InvalidDataException("Supply 1 to 1024 ensemble members.");
+                foreach (var v in Custom)
+                {
+                    Numbers.Range(v.X, 0, 1e6, "RF gain");
+                    Numbers.Range(v.Y, -1e12, 1e12, "Offset");
+                    Numbers.Range(v.Z, 0, 1e12, "Weight");
+                }
+                if (Custom.Sum(v => v.Z) <= 0) throw new InvalidDataException("At least one weight must be positive.");
+                return Custom;
+            }
+            Numbers.Range(Count, 2, Sweep == Sweep.Grid ? 32 : 1024, "Sample count");
+            Numbers.Range(MinGain, 0, 1e6, "Minimum RF gain");
+            Numbers.Range(MaxGain, MinGain, 1e6, "Maximum RF gain");
+            Numbers.Range(MinOffset, -1e12, 1e12, "Minimum offset");
+            Numbers.Range(MaxOffset, MinOffset, 1e12, "Maximum offset");
+            int nx = Sweep == Sweep.Detuning ? 1 : Count, ny = Sweep == Sweep.Rabi ? 1 : Count;
+            var members = new V[nx * ny];
+            for (int y = 0; y < ny; ++y)
+            for (int x = 0; x < nx; ++x)
+            {
+                double u = nx == 1 ? .5 : (double)x / (nx - 1), v = ny == 1 ? .5 : (double)y / (ny - 1);
+                double weight = Gaussian ? Math.Exp(-18 * ((u - .5) * (u - .5) + (v - .5) * (v - .5))) : 1;
+                members[y * nx + x] = new V(nx == 1 ? 1 : MinGain + u * (MaxGain - MinGain),
+                    ny == 1 ? 0 : MinOffset + v * (MaxOffset - MinOffset), weight);
+            }
+            return members;
+        }
+
+        public void Validate()
+        {
+            if (Input == null || Input.Count < 2) throw new InvalidDataException("Supply at least two control times.");
+            Numbers.Range(Initial.Length, 0, 1e6, "Initial magnitude");
+            Numbers.Range(XY, 0, 1e12, "RF calibration");
+            Numbers.Range(Z, 0, 1e12, "Z calibration");
+            Numbers.Range(Detuning, -1e12, 1e12, "Detuning");
+            Numbers.Range(Limit, 1e-15, 1e12, "Drawing range");
+        }
+    }
+
+    // Immutable once published to a figure. The path grid resolves the Hamiltonian,
+    // independently of preview cadence, camera movement and encoder frame rate.
+    sealed class SpinRun
+    {
+        public readonly Sequence Sequence;
+        public readonly V[] Members;
+        public readonly Track Mean;
+        public readonly int Reused;
+        public readonly bool Preview;
+        readonly V[][] paths;
+        readonly V[] fields;
+        readonly double total;
+        readonly double minGain, minOffset, gainRange, offsetRange;
+
+        public double Position(int index, Gradient gradient)
+        {
+            V m = Members[index];
+            return gradient == Gradient.Amplitude ?
+                (gainRange == 0 ? .5 : (m.X - minGain) / gainRange) :
+                (offsetRange == 0 ? .5 : (m.Y - minOffset) / offsetRange);
+        }
+
+        static V Field(V b, V m) { return new V(m.X * b.X, m.X * b.Y, b.Z + m.Y); }
+
+        // H / hbar = b dot sigma / 2, so dM/dt = b cross M.
+        public static V Rotate(V v, V b, double dt)
+        {
+            double rate = b.Length;
+            if (rate == 0 || dt == 0) return v;
+            V n = b / rate;
+            double a = rate * dt, c = Math.Cos(a);
+            return v * c + V.CrossProduct(n, v) * Math.Sin(a) + n * ((1 - c) * V.DotProduct(n, v));
+        }
+
+        public SpinRun(Sequence input, SpinRun prior = null, bool preview = false, CancellationToken token = default(CancellationToken))
+        {
+            Sequence = input.Copy();
+            Sequence.Validate();
+            Members = Sequence.Members();
+            Preview = preview;
+            if (preview && Members.Length > 29)
+            {
+                var all = Members;
+                Members = Enumerable.Range(0, 29).Select(i => all[i * (all.Length - 1) / 28]).ToArray();
+                if (!Members.Any(m => m.Z > 0)) Members[0] = all.First(m => m.Z > 0);
+            }
+            total = Members.Sum(m => m.Z);
+            minGain = Members.Min(m => m.X);
+            minOffset = Members.Min(m => m.Y);
+            gainRange = Members.Max(m => m.X) - minGain;
+            offsetRange = Members.Max(m => m.Y) - minOffset;
+            var control = Sequence.Input;
+            var times = new List<double> { control.Start };
+            var steps = new List<V>();
+            int limit = Math.Min(Track.Limit, 1600000 / Members.Length);
+            double gain = Math.Max(1, Members.Max(m => m.X));
+            double detune = Members.Max(m => Math.Abs(m.Y));
+            for (int i = 1; i < control.Count; ++i)
+            {
+                token.ThrowIfCancellationRequested();
+                V a = Sequence.Calibrate(control.At(i - 1));
+                V b = Sequence.Mode == Sampling.Linear ? Sequence.Calibrate(control.At(i)) : a;
+                double start = control.Time(i - 1), end = control.Time(i), dt = end - start;
+                double rate = Math.Max(a.Length, b.Length) * gain + detune;
+                // Midpoint rotations for ramps. Bound the angle per step as well
+                // as the integrated change in field over one subinterval.
+                double count = Math.Max(rate * dt / .05, Math.Sqrt((b - a).Length * gain * dt / .001));
+                count = Math.Max(count, 200 * dt / Sequence.Duration);
+                if (!(count <= limit - times.Count))
+                    throw new InvalidDataException("This run needs too many spin samples. Reduce the field, duration, samples or ensemble size.");
+                int n = Math.Max(1, (int)Math.Ceiling(count));
+                for (int k = 1; k <= n; ++k)
+                {
+                    times.Add(k == n ? end : start + dt * ((double)k / n));
+                    steps.Add(a + (b - a) * ((k - .5) / n));
+                }
+            }
+            fields = steps.ToArray();
+            if (prior != null && Sequence.Initial == prior.Sequence.Initial && Members.SequenceEqual(prior.Members) &&
+                times[0] == prior.Mean.Start)
+            {
+                while (Reused < fields.Length && Reused < prior.fields.Length &&
+                    times[Reused + 1] == prior.Mean.Time(Reused + 1) && fields[Reused] == prior.fields[Reused]) ++Reused;
+            }
+            paths = new V[Members.Length][];
+            var mean = new V[times.Count];
+            for (int j = 0; j < Members.Length; ++j)
+            {
+                token.ThrowIfCancellationRequested();
+                var member = Members[j];
+                var path = paths[j] = new V[times.Count];
+                path[0] = Sequence.Initial;
+                if (Reused > 0) Array.Copy(prior.paths[j], path, Reused + 1);
+                for (int i = Reused; i < fields.Length; ++i)
+                {
+                    if ((i & 2047) == 0) token.ThrowIfCancellationRequested();
+                    path[i + 1] = Rotate(path[i], Field(fields[i], member), times[i + 1] - times[i]);
+                }
+                for (int i = 0; i < times.Count; ++i) mean[i] += path[i] * (member.Z / total);
+            }
+            Mean = new Track(times, mean);
+        }
+
+        public V Spin(int j, int i, double t)
+        {
+            if (i == fields.Length || t <= Mean.Time(i)) return paths[j][i];
+            return Rotate(paths[j][i], Field(fields[i], Members[j]), t - Mean.Time(i));
+        }
+
+        public V Final(int member) { return paths[member][Mean.Count - 1]; }
+
+        public V Value(double t)
+        {
+            int i = Mean.Index(t);
+            if (i == fields.Length || t <= Mean.Time(i)) return Mean.At(i);
+            V v = new V();
+            for (int j = 0; j < Members.Length; ++j) v += Spin(j, i, t) * (Members[j].Z / total);
+            return v;
+        }
+    }
+}

@@ -124,6 +124,19 @@ namespace Bloch
 
         void Marker(Layer layer, double time, bool projection)
         {
+            if (layer.Run != null && layer.Run.Members.Length > 1 && layer.Members != SpinStyle.Mean)
+            {
+                var run = layer.Run;
+                double t = layer.Local(time);
+                int index = run.Mean.Index(t);
+                for (int j = 0; j < run.Members.Length; j++)
+                {
+                    var end = Project(run.Spin(j, index, t) * layer.Scale);
+                    string shade = colors.Ramp(run.Position(j, layer.Gradient));
+                    if (layer.Members == SpinStyle.Vectors) Arrow(end, shade, 1.15, 10);
+                    else art.Circle(end, 3.5, shade);
+                }
+            }
             string color = colors.Colors[layer.Color];
             var v = layer.Value(time) * layer.Scale;
             var p = Project(v);

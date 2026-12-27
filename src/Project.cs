@@ -4,6 +4,7 @@ using System.IO;
 using System.Text;
 using System.Xml;
 using System.Xml.Linq;
+using System.Linq;
 using V = System.Windows.Media.Media3D.Vector3D;
 
 namespace Bloch
@@ -20,7 +21,7 @@ namespace Bloch
             f.Validate();
             // Older v1 readers expect a multiplier. New readers use the explicit runtime.
             double legacyRate = f.Duration > 0 ? Numbers.Clamp(f.Duration / f.PlaybackSeconds, .001, 10000) : 1;
-            var root = new XElement("bloch", Attr("version", 1), Attr("time", f.Time), Attr("selected", f.Selected),
+            var root = new XElement("bloch", Attr("version", f.Layers.Any(l => l.Run != null) ? 2 : 1), Attr("time", f.Time), Attr("selected", f.Selected),
                 Attr("speed", legacyRate), Attr("loop", f.Loop), Attr("channel", f.Plots.Count > 0 ? f.Plots[0] : Channel.Z),
                 Attr("plots", string.Join(",", f.Plots)),
                 Attr("dark", f.Dark), Attr("minimal", f.Minimal), Attr("axes", f.Axes), Attr("labels", f.Labels), Attr("equator", f.Equator),
@@ -32,20 +33,66 @@ namespace Bloch
                     Attr("pitch", key.Value.Pitch), Attr("zoom", key.Value.Zoom)));
             foreach (var l in f.Layers)
             {
-                var csv = new StringBuilder();
-                for (int i = 0; i < l.Data.Count; i++)
-                {
-                    V v = l.Data.At(i);
-                    csv.Append(Numbers.Exact(l.Data.Time(i))).Append(',').Append(Numbers.Exact(v.X)).Append(',')
-                       .Append(Numbers.Exact(v.Y)).Append(',').Append(Numbers.Exact(v.Z)).Append('\n');
-                }
                 root.Add(new XElement("layer", Attr("name", l.Name), Attr("color", l.Color), Attr("offset", l.Offset),
                     Attr("sampling", l.Sampling), Attr("stroke", l.Stroke), Attr("trail", l.Trail), Attr("width", l.Width),
                     Attr("visible", l.Visible), Attr("arrow", l.Arrow), Attr("tip", l.Tip), Attr("scale", l.Scale),
-                    new XElement("samples", csv.ToString())));
+                    l.Run == null ? new XElement("samples", Rows(l.Data)) : SaveControls(l)));
             }
             using (var writer = XmlWriter.Create(output, new XmlWriterSettings { Indent = true, NewLineChars = "\n" }))
                 root.Save(writer);
+        }
+
+        public static string Rows(Track data)
+        {
+            var csv = new StringBuilder();
+            for (int i = 0; i < data.Count; i++)
+            {
+                V v = data.At(i);
+                csv.Append(Numbers.Exact(data.Time(i))).Append(',').Append(Numbers.Exact(v.X)).Append(',')
+                   .Append(Numbers.Exact(v.Y)).Append(',').Append(Numbers.Exact(v.Z)).Append('\n');
+            }
+            return csv.ToString();
+        }
+
+        static XElement SaveControls(Layer l)
+        {
+            var s = l.Run.Sequence;
+            var element = new XElement("sequence", Attr("normalized", s.Normalized), Attr("linked", s.Linked),
+                Attr("xy", s.XY), Attr("z", s.Z), Attr("offset", s.Detuning), Attr("range", s.Limit), Attr("mode", s.Mode),
+                Attr("mx", s.Initial.X), Attr("my", s.Initial.Y), Attr("mz", s.Initial.Z), Attr("sweep", s.Sweep),
+                Attr("count", s.Count), Attr("gaussian", s.Gaussian), Attr("minGain", s.MinGain), Attr("maxGain", s.MaxGain),
+                Attr("minOffset", s.MinOffset), Attr("maxOffset", s.MaxOffset), Attr("members", l.Members),
+                Attr("gradient", l.Gradient), new XElement("controls", Rows(s.Input)));
+            if (s.Sweep == Sweep.Custom)
+                foreach (var m in s.Custom)
+                    element.Add(new XElement("spin", Attr("gain", m.X), Attr("offset", m.Y), Attr("weight", m.Z)));
+            return element;
+        }
+
+        static Track Samples(XElement samples)
+        {
+            if (samples == null) throw new InvalidDataException("Missing samples.");
+            var data = new CsvTable(new StringReader(samples.Value));
+            if (data.First.Length != 4) throw new InvalidDataException("Expected time and XYZ samples.");
+            return data.Map(false, new[] { 0, 1, 2, 3 }, 0);
+        }
+
+        static void ReadControls(XElement e, Layer layer)
+        {
+            var s = new Sequence {
+                Input = Samples(e.Element("controls")), Normalized = Bool(e, "normalized"), Linked = Bool(e, "linked"),
+                XY = Number(e, "xy"), Z = Number(e, "z"), Detuning = Number(e, "offset"), Limit = Number(e, "range"),
+                Mode = Choice<Sampling>(e, "mode"), Initial = new V(Number(e,"mx"), Number(e,"my"), Number(e,"mz")),
+                Sweep = Choice<Sweep>(e, "sweep"), Count = Integer(e, "count"), Gaussian = Bool(e, "gaussian"),
+                MinGain = Number(e, "minGain"), MaxGain = Number(e, "maxGain"),
+                MinOffset = Number(e, "minOffset"), MaxOffset = Number(e, "maxOffset")
+            };
+            if (s.Sweep == Sweep.Custom)
+                s.Custom = e.Elements("spin").Take(1025).Select(m =>
+                    new V(Number(m,"gain"), Number(m,"offset"), Number(m,"weight"))).ToArray();
+            layer.Members = Choice<SpinStyle>(e, "members");
+            layer.Gradient = Choice<Gradient>(e, "gradient");
+            layer.SetRun(new SpinRun(s));
         }
 
         static string Get(XElement e, string key)
@@ -69,8 +116,9 @@ namespace Bloch
             XElement root;
             var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null };
             using (var reader = XmlReader.Create(input, settings)) root = XDocument.Load(reader).Root;
-            if (root.Name != "bloch" || Get(root, "version") != "1")
-                throw new InvalidDataException("Expected a version 1 Bloch Studio project.");
+            string version = Get(root, "version");
+            if (root.Name != "bloch" || (version != "1" && version != "2"))
+                throw new InvalidDataException("Expected a version 1 or 2 Bloch Studio project.");
 
             var f = new Figure {
                 Time = Number(root, "time"), Selected = Integer(root, "selected"),
@@ -98,18 +146,18 @@ namespace Bloch
                     f.Keys.Add(Number(node, "time"), new Camera(Number(node, "yaw"), Number(node, "pitch"), Number(node, "zoom")));
                     continue;
                 }
-                var samples = node.Element("samples");
-                if (node.Name != "layer" || samples == null || f.Layers.Count >= Figure.MaxLayers)
+                if (node.Name != "layer" || f.Layers.Count >= Figure.MaxLayers)
                     throw new InvalidDataException("Unexpected project content or too many layers.");
-                var data = new CsvTable(new StringReader(samples.Value));
-                if (data.First.Length != 4) throw new InvalidDataException("Expected time and XYZ samples.");
-                f.Layers.Add(new Layer {
+                var layer = new Layer {
                     Name = Get(node, "name"), Color = Integer(node, "color"), Offset = Number(node, "offset"),
                     Sampling = Choice<Sampling>(node, "sampling"), Stroke = Choice<Stroke>(node, "stroke"),
                     Trail = Choice<Trail>(node, "trail"), Width = Number(node, "width"), Visible = Bool(node, "visible"),
-                    Arrow = Bool(node, "arrow"), Tip = Bool(node, "tip"), Scale = Number(node, "scale"),
-                    Data = data.Map(false, new[] { 0, 1, 2, 3 }, 0)
-                });
+                    Arrow = Bool(node, "arrow"), Tip = Bool(node, "tip"), Scale = Number(node, "scale")
+                };
+                var sequence = node.Element("sequence");
+                if (version == "2" && sequence != null) ReadControls(sequence, layer);
+                else layer.Data = Samples(node.Element("samples"));
+                f.Layers.Add(layer);
             }
             if (root.Attribute("playSeconds") != null) f.RunSeconds = Number(root, "playSeconds");
             else

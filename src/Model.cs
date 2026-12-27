@@ -89,6 +89,15 @@ namespace Bloch
     {
         public string Name;
         public Track Data;
+        public SpinRun Run;
+        public SpinStyle Members;
+        public Gradient Gradient;
+        public void SetRun(SpinRun run)
+        {
+            Run = run;
+            Data = run.Mean;
+            Sampling = Sampling.Linear;
+        }
         public double Offset;
         public int Color;
         public Sampling Sampling = Sampling.Hold;
@@ -110,10 +119,12 @@ namespace Bloch
             if (i + 1 < Data.Count && Data.Time(i + 1) + Offset == t) return Data.Time(i + 1);
             return local;
         }
-        public V Value(double t) { return Data.Sample(Local(t), Sampling); }
+        public V Value(double t) { return Run == null ? Data.Sample(Local(t), Sampling) : Run.Value(Local(t)); }
 
         public void Validate()
         {
+            if (Run != null && (Data != Run.Mean || Run.Preview || Sampling != Sampling.Linear))
+                throw new InvalidDataException("Finish simulating before using this result.");
             if (string.IsNullOrWhiteSpace(Name) || Name.Length > 100 || Name.Any(char.IsControl))
                 throw new InvalidDataException("Choose a name of 1 to 100 characters.");
             Numbers.Range(Color, 0, 5, "Color");

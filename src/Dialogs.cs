@@ -158,6 +158,7 @@ namespace Bloch
             Edit(f => {
                 if (reload)
                 {
+                    if (f.Active.Run != null) throw new InvalidDataException("Use Import controls to change a simulation.");
                     f.Active.Data = data;
                     f.Active.Sampling = mode;
                 }
