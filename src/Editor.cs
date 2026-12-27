@@ -19,11 +19,13 @@ namespace Bloch
         readonly PlotView plot = new PlotView();
         readonly List<Figure> undo = new List<Figure>(), redo = new List<Figure>();
         readonly Stopwatch watch = new Stopwatch();
+        readonly PreviewClock clock = new PreviewClock();
         TimeSpan lastRender;
         long lastText;
         Palette palette;
         double playStart;
-        bool dirty, presentation, updating;
+        bool dirty, presentation, updating, manualCamera;
+        internal bool Playing { get { return watch.IsRunning; } }
         string fileName = "Untitled";
 
         T Find<T>(string name) where T : class { return (T)Root.FindName(name); }
@@ -48,7 +50,8 @@ namespace Bloch
             {
                 window.Content = Root;
                 window.PreviewKeyDown += Keys;
-                window.Closing += (s, e) => { Stop(); e.Cancel = !MayClose(); };
+                window.Closing += (s, e) => e.Cancel = !MayClose();
+                window.Closed += delegate { Stop(); };
                 window.AllowDrop = true;
                 window.Drop += (s, e) => {
                     var files = e.Data.GetData(DataFormats.FileDrop) as string[];
@@ -76,7 +79,6 @@ namespace Bloch
             catch (Exception e)
             {
                 if (window == null) throw;
-                Stop();
                 MessageBox.Show(window, e.Message, "Bloch Studio", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         }
@@ -97,21 +99,31 @@ namespace Bloch
             change(next);
             if (next.Time < next.Start || next.Time > next.End) next.Seek(next.Time);
             next.Validate();
-            Stop();
             if (undo.Count == 32) undo.RemoveAt(0);
             undo.Add(Scene);
             redo.Clear();
-            Scene = next;
+            ChangeFigure(next);
             dirty = true;
             Refresh();
+        }
+
+        void ChangeFigure(Figure next)
+        {
+            bool retime = next.Time != Scene.Time || next.Start != Scene.Start || next.End != Scene.End ||
+                next.Speed != Scene.Speed;
+            if (next.Duration <= 0) Stop();
+            if (next.Keys.Count != Scene.Keys.Count || !next.Keys.SequenceEqual(Scene.Keys)) manualCamera = false;
+            Scene = next;
+            if (Playing && retime) Anchor();
         }
 
         void Restore(List<Figure> source, List<Figure> destination)
         {
             if (source.Count == 0) return;
-            Stop();
             destination.Add(Scene);
-            Scene = source.Last();
+            var previous = source.Last();
+            if (Playing) previous.Seek(Scene.Time);
+            ChangeFigure(previous);
             source.RemoveAt(source.Count - 1);
             dirty = true;
             Refresh();
@@ -119,15 +131,16 @@ namespace Bloch
 
         void SetCamera(Camera camera)
         {
-            if (Scene.Keys.Count > 0) Stop();
+            manualCamera = Playing && Scene.Keys.Count > 0;
             Scene.View = camera;
             if (!Scene.Demo) dirty = true;
             Button("Zoom").Content = ZoomLabel(camera);
-            sphere.InvalidateVisual();
+            sphere.DrawFrame();
         }
 
         void AddKey()
         {
+            manualCamera = false;
             if (Scene.Duration > 0) Edit(f => f.Keys[f.Time] = f.View);
         }
 
@@ -149,11 +162,13 @@ namespace Bloch
 
         void CameraOptions()
         {
-            Stop();
+            double at = Scene.Time;
+            Camera view = Scene.View;
             var options = new System.Collections.Generic.Dictionary<string, Action>();
-            options.Add(Scene.Keys.ContainsKey(Scene.Time) ? "Update keyframe     K" : "Add keyframe     K", AddKey);
-            if (Scene.Keys.ContainsKey(Scene.Time))
-                options.Add("Remove keyframe", () => Edit(f => { f.Keys.Remove(f.Time); f.Seek(f.Time); }));
+            options.Add(Scene.Keys.ContainsKey(at) ? "Update keyframe     K" : "Add keyframe     K",
+                () => { manualCamera = false; Edit(f => f.Keys[at] = view); });
+            if (Scene.Keys.ContainsKey(at))
+                options.Add("Remove keyframe", () => Edit(f => { f.Keys.Remove(at); f.Seek(f.Time); }));
             if (Scene.Keys.Count > 0)
             {
                 options.Add(Scene.Ease ? "Switch to linear motion" : "Switch to smooth motion",
@@ -183,8 +198,9 @@ namespace Bloch
 
         public void Seek(double time)
         {
-            Stop();
+            manualCamera = false;
             Scene.Seek(time);
+            if (Playing) Anchor();
             Frame();
         }
 
@@ -198,30 +214,39 @@ namespace Bloch
             Seek(i < 0 ? Scene.Start : i >= l.Data.Count ? Scene.End : l.Data.Time(i) + l.Offset);
         }
 
-        void Play()
+        void Anchor()
         {
-            if (watch.IsRunning || Scene.Duration <= 0) { Stop(); return; }
-            if (Scene.Time >= Scene.End) Scene.Seek(Scene.Start);
             playStart = Scene.Time;
             lastRender = TimeSpan.MinValue;
+            clock.Reset();
             lastText = -100;
             watch.Restart();
+        }
+
+        void Play()
+        {
+            if (Playing || Scene.Duration <= 0) { Stop(); return; }
+            if (Scene.Time >= Scene.End) Scene.Seek(Scene.Start);
+            manualCamera = false;
+            Anchor();
             CompositionTarget.Rendering += Playback;
             Ui.ButtonText(Button("Play"), "Pause");
         }
 
         void Playback(object sender, EventArgs args)
         {
-            var timestamp = ((RenderingEventArgs)args).RenderingTime;
-            if (timestamp == lastRender || !watch.IsRunning) return;
-            lastRender = timestamp;
-            double time = playStart + watch.Elapsed.TotalSeconds * Scene.Speed;
+            var stamp = ((RenderingEventArgs)args).RenderingTime;
+            if (stamp == lastRender || !Playing) return;
+            if (plot.IsMouseCaptured) { Anchor(); return; }
+            lastRender = stamp;
+            double time = playStart + clock.Advance(watch.Elapsed.TotalSeconds) * Scene.Speed;
             if (time >= Scene.End)
             {
-                if (!Scene.Loop || Scene.Duration <= 0) { Seek(Scene.End); return; }
+                if (!Scene.Loop || Scene.Duration <= 0) { Stop(); Seek(Scene.End); return; }
                 time = Scene.Start + (time - Scene.Start) % Scene.Duration;
             }
-            Scene.Seek(time);
+            if (manualCamera) Scene.Time = time;
+            else Scene.Seek(time);
             Frame();
         }
 

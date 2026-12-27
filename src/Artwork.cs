@@ -10,8 +10,10 @@ namespace Bloch
     {
         public readonly string Paper, Panel, Ink, Muted, Rule, Shell, Accent, Hover, Control;
         public readonly string[] Colors;
+        public readonly bool Dark;
         public Palette(bool dark)
         {
+            Dark = dark;
             Paper = dark ? "#121619" : "#FAF9F4";
             Panel = dark ? "#191E22" : "#FFFEFA";
             Ink = dark ? "#F2F1E8" : "#18293B";

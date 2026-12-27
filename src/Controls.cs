@@ -155,8 +155,11 @@ namespace Bloch
         void Refresh()
         {
             updating = true;
-            palette = new Palette(Scene.Dark);
-            Ui.Apply(Root, palette);
+            if (palette == null || palette.Dark != Scene.Dark)
+            {
+                palette = new Palette(Scene.Dark);
+                Ui.Apply(Root, palette);
+            }
             var l = Scene.Active;
             Text("Title").Text = Scene.Demo ? "Trajectory comparison" : fileName;
             Button("Undo").IsEnabled = undo.Count > 0;
@@ -201,17 +204,22 @@ namespace Bloch
 
         void Frame()
         {
-            sphere.InvalidateVisual();
-            if (!presentation) plot.InvalidateVisual();
+            sphere.DrawFrame();
+            if (!presentation) plot.DrawFrame();
             // Text updates trigger a full layout pass. Keep the geometry at display cadence.
-            if (watch.IsRunning && (presentation || watch.ElapsedMilliseconds - lastText < 50)) return;
+            if (watch.IsRunning && !updating && (presentation || watch.ElapsedMilliseconds - lastText < 80)) return;
             lastText = watch.ElapsedMilliseconds;
             UpdateReadouts();
         }
 
         void UpdateReadouts()
         {
-            if (Scene.Keys.Count > 0) Button("Zoom").Content = ZoomLabel(Scene.View);
+            if (Scene.Keys.Count > 0)
+            {
+                var zoom = Button("Zoom");
+                string label = ZoomLabel(Scene.View);
+                if (zoom.Content as string != label) zoom.Content = label;
+            }
             var l = Scene.Active;
             var v = l.Value(Scene.Time);
             double[] components = { v.X, v.Y, v.Z, v.Length };

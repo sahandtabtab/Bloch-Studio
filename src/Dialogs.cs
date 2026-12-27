@@ -98,27 +98,24 @@ namespace Bloch
     {
         void Open()
         {
-            Stop();
             var file = new OpenFileDialog { Filter = "Bloch Studio project|*.bloch|CSV trajectory|*.csv", Title = "Open a project or import data" };
             if (file.ShowDialog(window) == true) OpenFile(file.FileName, false);
         }
 
         void Import(bool reload)
         {
-            Stop();
             var file = new OpenFileDialog { Filter = "CSV trajectory|*.csv|Text file|*.txt", Title = reload ? "Reload trajectory" : "Import CSV" };
             if (file.ShowDialog(window) == true) OpenFile(file.FileName, reload);
         }
 
         internal void OpenFile(string path, bool reload)
         {
-            Stop();
             if (!reload && string.Equals(Path.GetExtension(path), ".bloch", StringComparison.OrdinalIgnoreCase))
             {
                 Figure next;
                 using (var stream = File.OpenRead(path)) next = Project.Load(stream);
                 if (!MayClose()) return;
-                Scene = next;
+                ChangeFigure(next);
                 fileName = Path.GetFileName(path);
                 dirty = false;
                 undo.Clear();
@@ -174,7 +171,7 @@ namespace Bloch
                     f.Selected = index;
                     if (index == 0)
                     {
-                        f.Time = layer.End;
+                        f.Time = Playing ? layer.Start : layer.End;
                         f.View = Camera.Home;
                     }
                 }
@@ -184,11 +181,11 @@ namespace Bloch
 
         void Save()
         {
-            Stop();
+            var snapshot = Scene.Copy();
             var dialog = new SaveFileDialog { Filter = "Portable Bloch Studio project|*.bloch", DefaultExt = ".bloch",
                 OverwritePrompt = true, FileName = fileName == "Untitled" ? "Figure.bloch" : fileName };
             if (dialog.ShowDialog(window) != true) return;
-            Project.WriteFile(dialog.FileName, stream => Project.Save(Scene, stream));
+            Project.WriteFile(dialog.FileName, stream => Project.Save(snapshot, stream));
             fileName = Path.GetFileName(dialog.FileName);
             Scene.Demo = false;
             dirty = false;
@@ -197,7 +194,7 @@ namespace Bloch
 
         internal void ExportFigure()
         {
-            Stop();
+            var snapshot = Scene.Copy();
             var form = new Form(window, Root, "Export figure", "Choose file…");
             form.Note("Stills use the current view. Animations follow the camera keys over the full time range.");
             var formats = new[] { "SVG · editable text", "PDF · vector outlines", "PNG · raster image",
@@ -277,7 +274,7 @@ namespace Bloch
                 FileName = "Figure." + ext, OverwritePrompt = true };
             if (save.ShowDialog(window) != true) return;
             if (animation != null) { RenderAnimation(animation, save.FileName); return; }
-            var art = new ExportPage(Scene, transparent.IsChecked == true, include.IsChecked == true);
+            var art = new ExportPage(snapshot, transparent.IsChecked == true, include.IsChecked == true);
             Project.WriteFile(save.FileName, output => {
                 if (format == 0) Export.Svg(art, output, size);
                 else if (format == 1) Export.Pdf(art, output, size);

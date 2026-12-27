@@ -1,0 +1,78 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Threading;
+
+namespace Bloch
+{
+    static partial class Tests
+    {
+        // A real, off-screen HWND exercises WPF's display clock and editor loop.
+        // These are UI-thread delivery intervals, not a measurement of physical scan-out.
+        static void LiveBenchmark()
+        {
+            new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+            var window = new Window { Width = 1400, Height = 880, Left = -30000, Top = -30000,
+                ShowInTaskbar = false, ShowActivated = false, WindowStartupLocation = WindowStartupLocation.Manual };
+            Console.WriteLine("Rendering tier " + (RenderCapability.Tier >> 16));
+            var editor = new Editor(window, Bloch.Example.Create());
+            window.Show();
+            LiveRun(editor, "Demo");
+            editor.Edit(f => f.Plots.AddRange(new[] { Channel.X, Channel.Y, Channel.Z }));
+            LiveRun(editor, "XYZ");
+            editor.Edit(f => f.Orbit());
+            LiveRun(editor, "Orbit with XYZ");
+            window.Hide();
+        }
+
+        static void LiveRun(Editor editor, string name)
+        {
+            editor.Seek(0);
+            var play = (Button)editor.Root.FindName("Play");
+            var ticks = new List<double>();
+            var steps = new List<double>();
+            var pulses = new List<double>();
+            var pump = new DispatcherFrame();
+            var stop = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3.5) };
+            stop.Tick += delegate { stop.Stop(); pump.Continue = false; };
+            double before = 0, prior = 0, render = 0;
+            int gen = GC.CollectionCount(0);
+            var time = Stopwatch.StartNew();
+            EventHandler measure = (s,e) => {
+                double t = time.Elapsed.TotalMilliseconds;
+                double position = editor.Scene.Time;
+                double now = ((RenderingEventArgs)e).RenderingTime.TotalMilliseconds;
+                if (position == prior) return;
+                if (before >= 500)
+                {
+                    ticks.Add(t - before);
+                    steps.Add(position - prior);
+                    pulses.Add(now - render);
+                }
+                before = t;
+                prior = position;
+                render = now;
+            };
+            play.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            CompositionTarget.Rendering += measure;
+            stop.Start();
+            Dispatcher.PushFrame(pump);
+            CompositionTarget.Rendering -= measure;
+            play.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            if (ticks.Count < 2) throw new Exception("No playback in window");
+            ticks.Sort();
+            steps.Sort();
+            pulses.Sort();
+            Console.WriteLine("WPF presentation times (ms): {0:F2} min, {1:F2} median, {2:F2} p95, {3:F2} max",
+                pulses[0], pulses[pulses.Count / 2], pulses[pulses.Count * 95 / 100], pulses.Last());
+            Console.WriteLine(string.Format(Numbers.Invariant,
+                "{0}: {1} updates, {2:F1}/s, median {3:F2} ms, p95 {4:F2} ms, max {5:F2} ms, >25ms {6}, largest step {7:F1}x median, GC0 {8}",
+                name, ticks.Count, 1000/ticks.Average(), ticks[ticks.Count/2], ticks[ticks.Count*95/100], ticks.Last(),
+                ticks.Count(t => t > 25), steps.Last()/steps[steps.Count/2], GC.CollectionCount(0)-gen));
+        }
+    }
+}

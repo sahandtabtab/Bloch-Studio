@@ -44,6 +44,19 @@ namespace Bloch
 
         static void ModelChecks()
         {
+            var clock = new PreviewClock();
+            clock.Reset();
+            double elapsed = 0, shown = 0;
+            for (int i = 0; i < 180; i++)
+            {
+                double delta = i % 11 == 10 ? .042 : .016;
+                elapsed += delta;
+                double next = clock.Advance(elapsed);
+                if (next <= shown || next - shown > .030 || Math.Abs(elapsed - next) > .041)
+                    throw new Exception("Playback pacing drifted");
+                shown = next;
+            }
+            Near(clock.Advance(elapsed + 1), elapsed + 1, "recover from window stall");
             var t = Read("# test\n\"Mx\",ignored,Mz,Time,My\n.25,\"text, more\",0,-1,0\n.5,,0,2,0");
             Near(t.Start, -1, "reordered time");
             Near(t.Sample(.5, Sampling.Linear).X, .375, "linear");
@@ -121,6 +134,11 @@ namespace Bloch
             try
             {
                 Thread.CurrentThread.CurrentCulture = CultureInfo.GetCultureInfo("de-DE");
+                if (args.Length == 1 && args[0] == "--live")
+                {
+                    LiveBenchmark();
+                    return 0;
+                }
                 if (args.Length == 1 && args[0] == "--benchmark")
                 {
                     Benchmark();

@@ -7,7 +7,36 @@ using System.Windows.Media;
 
 namespace Bloch
 {
-    sealed class SphereView : FrameworkElement
+    // Retained visual children can be redrawn without invalidating layout on each tick.
+    abstract class PlaybackView : FrameworkElement
+    {
+        protected readonly DrawingVisual Paper = new DrawingVisual();
+        protected readonly DrawingVisual Foreground = new DrawingVisual();
+
+        protected PlaybackView()
+        {
+            AddVisualChild(Paper);
+            AddVisualChild(Foreground);
+        }
+
+        protected override int VisualChildrenCount { get { return 2; } }
+        protected override Visual GetVisualChild(int index)
+        {
+            if (index == 0) return Paper;
+            if (index == 1) return Foreground;
+            throw new ArgumentOutOfRangeException("index");
+        }
+
+        protected override void OnRender(DrawingContext dc)
+        {
+            dc.DrawRectangle(Brushes.Transparent, null, new Rect(RenderSize));
+            DrawFrame();
+        }
+
+        public abstract void DrawFrame();
+    }
+
+    sealed class SphereView : PlaybackView
     {
         Figure figure;
         SpherePreview preview;
@@ -47,20 +76,23 @@ namespace Bloch
             };
         }
 
-        protected override void OnRender(DrawingContext dc)
+        Size fitted;
+        public override void DrawFrame()
         {
-            var rect = new Rect(RenderSize);
-            dc.DrawRectangle(Brushes.Transparent, null, rect);
             double size = Math.Min(ActualWidth, ActualHeight);
             if (size < 1 || Figure == null) return;
-            double scale = size / Projection.Size;
-            dc.PushTransform(new TranslateTransform((ActualWidth - size) / 2, (ActualHeight - size) / 2));
-            dc.PushTransform(new ScaleTransform(scale, scale));
-            dc.PushClip(new RectangleGeometry(new Rect(0, 0, Projection.Size, Projection.Size)));
-            preview.Draw(dc);
-            dc.Pop();
-            dc.Pop();
-            dc.Pop();
+            if (fitted != RenderSize)
+            {
+                fitted = RenderSize;
+                double scale = size / Projection.Size;
+                var transform = new MatrixTransform(scale, 0, 0, scale, (ActualWidth - size) / 2, (ActualHeight - size) / 2);
+                transform.Freeze();
+                Paper.Transform = Foreground.Transform = transform;
+                var clip = new RectangleGeometry(new Rect(0, 0, Projection.Size, Projection.Size));
+                clip.Freeze();
+                Paper.Clip = Foreground.Clip = clip;
+            }
+            using (var dc = Foreground.RenderOpen()) preview.Draw(dc, Paper);
         }
     }
 
@@ -82,7 +114,7 @@ namespace Bloch
             colors = new Palette(scene.Dark);
         }
 
-        public void Draw(DrawingContext dc)
+        public void Draw(DrawingContext dc, DrawingVisual paper = null)
         {
             bool moved = background == null || view.Yaw != scene.View.Yaw ||
                 view.Pitch != scene.View.Pitch || view.Zoom != scene.View.Zoom;
@@ -91,8 +123,10 @@ namespace Bloch
                 view = scene.View;
                 paths.Clear();
                 background = Projection.Background(scene, colors, false).Drawing(labels);
+                if (paper != null)
+                    using (var layer = paper.RenderOpen()) layer.DrawDrawing(background);
             }
-            dc.DrawDrawing(background);
+            if (paper == null) dc.DrawDrawing(background);
             foreach (var l in scene.Layers)
             {
                 if (!l.Visible || l.Trail == Trail.None) continue;
@@ -142,12 +176,11 @@ namespace Bloch
         }
     }
 
-    sealed class PlotView : FrameworkElement
+    sealed class PlotView : PlaybackView
     {
         public Figure Figure { get; set; }
         public Action<double> Scrub { get; set; }
         PlotLayout layout;
-        DrawingGroup chart;
 
         public PlotView()
         {
@@ -173,21 +206,17 @@ namespace Bloch
         public void Refresh()
         {
             layout = null;
-            chart = null;
-            InvalidateVisual();
         }
 
-        protected override void OnRender(DrawingContext dc)
+        public override void DrawFrame()
         {
             if (ActualWidth < 160 || ActualHeight < 10 || Figure == null) return;
-            dc.DrawRectangle(Brushes.Transparent, null, new Rect(RenderSize));
             if (layout == null || layout.Width != ActualWidth || layout.Height != ActualHeight)
             {
                 layout = new PlotLayout(Figure, ActualWidth, ActualHeight);
-                chart = layout.Chart.Drawing();
+                using (var dc = Paper.RenderOpen()) layout.Chart.Draw(dc);
             }
-            dc.DrawDrawing(chart);
-            layout.Cursor(Figure.Time, true).Draw(dc);
+            using (var dc = Foreground.RenderOpen()) layout.Cursor(Figure.Time, true).Draw(dc);
         }
     }
 }
