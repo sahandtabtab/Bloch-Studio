@@ -79,6 +79,7 @@ namespace Bloch
             f.Layers.Add(new Layer { Name = "Test", Data = Read("0,0,1\n0,0,-1", 15) });
             var longClip = new Animation(f, 128, 60, false, true);
             Check(longClip.Count == 900, "15 s at 60 fps");
+            Near(longClip.Time(42), .7, "sample boundary");
             Near(longClip.Time(899), 899.0 / 60, "right boundary excluded");
             f.Speed = 10;
             using (var stream = new MemoryStream())

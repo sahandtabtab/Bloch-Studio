@@ -12,7 +12,7 @@ namespace Bloch
     sealed class Animation
     {
         readonly Figure scene;
-        readonly double start, secondsPerFrame;
+        readonly double start;
         readonly int pixels, fps;
         readonly bool gif, transparent;
         public readonly int Count;
@@ -30,13 +30,12 @@ namespace Bloch
                 throw new InvalidDataException("Choose a GIF rate of 1, 2, 4, 5, 10, 20, 25 or 50 fps for exact frame delays.");
             Numbers.Range(pixels, 64, gif ? 1600 : 4096, "Animation width");
             start = source.Start;
-            secondsPerFrame = source.Speed / fps;
             double frames = source.Duration / source.Speed * fps;
             // Round off binary noise at whole-frame boundaries before rounding a partial frame up.
             Count = (int)Numbers.Range(Math.Max(1, Math.Ceiling(frames - 1e-9)), 1, 100000, "Frame count");
         }
 
-        public double Time(int index) { return start + index * secondsPerFrame; }
+        public double Time(int index) { return start + index * scene.Speed / fps; }
 
         public void Write(Stream output, Action<int> progress)
         {

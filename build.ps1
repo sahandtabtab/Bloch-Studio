@@ -30,6 +30,7 @@ $oldTmp, $oldTemp = $env:TMP, $env:TEMP
 Push-Location -LiteralPath $root
 try {
     $out = New-BuildDirectory 'out'
+    $dist = New-BuildDirectory 'dist'
     $env:TMP = $env:TEMP = New-BuildDirectory 'out\tmp'
     $framework = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
     $compiler = Join-Path $framework 'csc.exe'
@@ -57,8 +58,9 @@ try {
     & "$out\Icon.exe"
     if ($LASTEXITCODE) { throw 'Icon generation failed' }
     & $compiler @flags /target:winexe /win32icon:out\Studio.ico /out:out\BlochStudio.exe @sources
-    if ($LASTEXITCODE) { throw 'Build failed. Close any running copy in out and try again.' }
-    Write-Host "Built $out\BlochStudio.exe"
+    if ($LASTEXITCODE) { throw 'Build failed' }
+    Copy-Item -LiteralPath "$out\BlochStudio.exe" -Destination "$dist\BlochStudio.exe" -Force
+    Write-Host "Built $dist\BlochStudio.exe"
 }
 finally {
     Pop-Location

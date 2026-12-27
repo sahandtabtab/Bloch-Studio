@@ -139,7 +139,7 @@ namespace Bloch
             Button("Import").IsEnabled = Scene.Demo || Scene.Layers.Count < Figure.MaxLayers;
             Button("Duplicate").IsEnabled = Scene.Layers.Count < Figure.MaxLayers;
             Button("Camera").IsEnabled = Button("Play").IsEnabled = Button("Prev").IsEnabled = Button("Next").IsEnabled = Scene.Duration > 0;
-            Ui.ButtonText(Button("Camera"), "Camera", Scene.Keys.Count == 0 ? "Camera" : "Keys · " + Scene.Keys.Count);
+            CameraButton();
             Ui.ButtonText(Button("Theme"), Scene.Dark ? "Sun" : "Moon", Scene.Dark ? "Light" : "Dark");
             Button("Loop").Foreground = Palette.Brush(Scene.Loop ? palette.Accent : palette.Muted);
             Button("Loop").Background = Palette.Brush(Scene.Loop ? palette.Hover : palette.Panel);
@@ -178,7 +178,11 @@ namespace Bloch
             var v = l.Value(Scene.Time);
             double[] components = { v.X, v.Y, v.Z, v.Length };
             for (int i = 0; i < values.Length; i++)
-                values[i].Text = Math.Abs(components[i]) < 1e-14 ? "0.0000" : components[i].ToString("0.0000", Numbers.Invariant);
+            {
+                double size = Math.Abs(components[i]);
+                values[i].Text = size > 0 && (size < .0001 || size >= 10000) ? Numbers.Short(components[i]) :
+                    components[i].ToString("0.0000", Numbers.Invariant);
+            }
             double local = l.Local(Scene.Time);
             int at = l.Data.Index(local);
             bool exact = l.Data.Time(at) + l.Offset == Scene.Time;

@@ -63,7 +63,7 @@ namespace Bloch
         public Figure Figure { get; set; }
         public Action<double> Scrub { get; set; }
         const double Left = 44, Right = 27, Top = 8, Bottom = 26;
-        double span, mid, extent, low, high;
+        double span, mid, extent, low, high, start, duration;
         readonly List<Layer> visible = new List<Layer>();
         DrawingGroup chart;
         Size chartSize;
@@ -94,7 +94,7 @@ namespace Bloch
             InvalidateVisual();
         }
 
-        double X(double time) { return Left + span * (Figure.Duration == 0 ? 0 : (time - Figure.Start) / Figure.Duration); }
+        double X(double time) { return Left + span * (duration == 0 ? 0 : (time - start) / duration); }
         double Y(double value) { return mid - extent * ((value - low) / (high - low) - .5); }
         bool Compare { get { return Figure.Channel >= Channel.Separation; } }
         double Value(Layer layer, double time)
@@ -113,6 +113,8 @@ namespace Bloch
             visible.AddRange(Figure.Layers.Where(l => l.Visible));
             colors = new Palette(Figure.Dark);
             span = ActualWidth - Left - Right;
+            start = Figure.Start;
+            duration = Figure.Duration;
             extent = ActualHeight - Top - Bottom;
             mid = Top + extent / 2;
             var art = new Artwork(ActualWidth, ActualHeight);
@@ -145,11 +147,16 @@ namespace Bloch
             else if (Compare)
             {
                 var points = new List<Point>();
-                // Evaluate both time grids directly, breaking at undefined angles.
+                // Include every supplied timestamp, even when a short interval falls between pixels.
                 int count = Math.Max(1, (int)Math.Ceiling(span * 2));
+                var times = new SortedSet<double>();
                 for (int i = 0; i <= count; ++i)
+                    times.Add(start + duration * ((double)i / count));
+                foreach (var layer in visible.Take(2))
+                    for (int i = 0; i < layer.Data.Count; ++i)
+                        times.Add(layer.Data.Time(i) + layer.Offset);
+                foreach (double time in times)
                 {
-                    double time = Figure.Start + Figure.Duration * ((double)i / count);
                     double v = Value(visible[0], time);
                     if (double.IsNaN(v)) { art.Path(points, colors.Accent, 1.8); points.Clear(); }
                     else points.Add(new Point(X(time), Y(v)));
@@ -211,7 +218,7 @@ namespace Bloch
                     double v = Value(layer, t);
                     if (!double.IsNaN(v))
                     {
-                        double x = X(t);
+                        double x = X(Compare ? t : Numbers.Clamp(t, layer.Start, layer.End));
                         if (!Compare && layer.Stroke == Stroke.Points && layer.Sampling == Sampling.Hold)
                             x = X(layer.Data.Time(layer.Data.Index(layer.Local(t))) + layer.Offset);
                         overlay.Circle(new Point(x, Y(v)), 4, colors.Panel, Compare ? colors.Accent : colors.Colors[layer.Color], 2);

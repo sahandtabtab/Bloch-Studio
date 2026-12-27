@@ -38,6 +38,7 @@ namespace Bloch
             this.window = window;
             Scene = initial;
             Find<Grid>("Viewport").Children.Add(sphere);
+            Find<Grid>("Viewport").SizeChanged += delegate { CameraButton(); };
             Find<Grid>("Plot").Children.Add(plot);
             sphere.BeginDrag = delegate { Root.Focus(); };
             sphere.MoveCamera = SetCamera;
@@ -137,6 +138,13 @@ namespace Bloch
         void AddKey()
         {
             if (Scene.Duration > 0) Edit(f => f.Keys[f.Time] = f.View);
+        }
+
+        void CameraButton()
+        {
+            bool narrow = Find<Grid>("Viewport").ActualWidth < 655;
+            string label = Scene.Keys.Count == 0 ? "Camera" : "Keys · " + Scene.Keys.Count;
+            Ui.ButtonText(Button("Camera"), "Camera", narrow ? null : label);
         }
 
         void CameraOptions()
