@@ -25,10 +25,12 @@ namespace Bloch
             Action<string> click = name => ((Button)root.FindName(name)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Capture(root, 1400, 880, "editor");
             click("Theme");
+            editor.Edit(f => { f.Orbit(); f.Seek(6.8); });
             Capture(root, 1180, 700, "dark");
             var plot = (Grid)root.FindName("Plot");
             Check(plot.ActualHeight <= 96 && plot.ActualHeight >= 84, "short window graph reflow");
             Check(editor.Scene.Dark, "theme");
+            click("Undo");
             click("Next");
             Near(editor.Scene.Time, 409.0 / 60, "step forward");
             click("Prev");

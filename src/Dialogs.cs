@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -25,7 +26,8 @@ namespace Bloch
                 Background = (Brush)root.FindResource("Panel"), Foreground = (Brush)root.FindResource("Ink") };
             dialog.Resources.MergedDictionaries.Add(root.Resources);
             var box = new StackPanel { Margin = new Thickness(24, 21, 24, 20) };
-            dialog.Content = new ScrollViewer { Content = box, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+            dialog.Content = new ScrollViewer { Content = box, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                Background = dialog.Background };
             box.Children.Add(new TextBlock { Text = title, Style = (Style)root.FindResource("Heading") });
             content = new StackPanel();
             box.Children.Add(content);
@@ -43,6 +45,8 @@ namespace Bloch
         {
             return (FontFamily)root.GetValue(System.Windows.Documents.TextElement.FontFamilyProperty);
         }
+
+        public void Add(UIElement element) { content.Children.Add(element); }
 
         public void Note(string text)
         {
@@ -106,7 +110,7 @@ namespace Bloch
             if (file.ShowDialog(window) == true) OpenFile(file.FileName, reload);
         }
 
-        void OpenFile(string path, bool reload)
+        internal void OpenFile(string path, bool reload)
         {
             Stop();
             if (!reload && string.Equals(Path.GetExtension(path), ".bloch", StringComparison.OrdinalIgnoreCase))
@@ -162,7 +166,7 @@ namespace Bloch
                 }
                 else
                 {
-                    if (f.Demo) f.Layers.Clear();
+                    if (f.Demo) { f.Layers.Clear(); f.Keys.Clear(); f.Ease = true; }
                     int index = f.Layers.Count;
                     var layer = new Layer { Data = data, Name = name.Substring(0, Math.Min(name.Length, 100)),
                         Color = index % 6, Sampling = mode };
@@ -192,38 +196,121 @@ namespace Bloch
             Refresh();
         }
 
-        void ExportFigure()
+        internal void ExportFigure()
         {
             Stop();
             var form = new Form(window, Root, "Export figure", "Choose file…");
-            form.Note("The square figure uses the current camera and playhead. Editor controls and timeline stay out of the file.");
-            var formats = new[] { "SVG · editable text", "PDF · vector outlines", "PNG · raster image" };
+            form.Note("The square figure excludes the editor and timeline. Stills use the current view. Animations follow camera keys over the full time range.");
+            var formats = new[] { "SVG · editable text", "PDF · vector outlines", "PNG · raster image",
+                "GIF · animation", "ZIP · PNG sequence" };
             int format = 0;
             var mm = new TextBox { Text = "88" };
             var pixels = new TextBox { Text = "2048", IsEnabled = false };
-            form.Choice("Format", formats, 0, i => { format = i; mm.IsEnabled = i != 2; pixels.IsEnabled = i == 2; });
+            var fps = new TextBox { Text = "25", IsEnabled = false };
+            var info = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 14 };
+            CheckBox transparent = null;
+            Action describe = () => {
+                if (format < 3) { info.Text = ""; return; }
+                int hz;
+                if (Scene.Duration <= 0) { info.Text = "A still figure has no animation to export."; return; }
+                double duration = Scene.Duration / Scene.Speed;
+                info.Text = Numbers.Short(duration) + " s at " + Times(Scene.Speed) + " speed";
+                if (int.TryParse(fps.Text, out hz) && hz > 0)
+                    info.Text += "  ·  " + Math.Max(1, Math.Ceiling(duration * hz - 1e-9)).ToString("0", Numbers.Invariant) + " frames";
+                if (format == 3) info.Text += Scene.Loop ? "  ·  Loop" : "  ·  Play once";
+            };
+            form.Choice("Format", formats, 0, i => {
+                format = i;
+                mm.IsEnabled = i < 2;
+                pixels.IsEnabled = i >= 2;
+                pixels.Text = i == 3 ? "640" : i == 4 ? "1080" : "2048";
+                fps.IsEnabled = i >= 3;
+                fps.Text = i == 4 ? "30" : "25";
+                transparent.IsEnabled = i != 3;
+                if (i == 3) transparent.IsChecked = false;
+                describe();
+            });
             form.Row("Width (mm)", mm);
             form.Row("Width (px)", pixels);
-            var transparent = form.Check("Transparent background", false);
+            form.Row("Frames / s", fps);
+            fps.TextChanged += delegate { describe(); };
+            transparent = form.Check("Transparent background", false);
+            form.Add(info);
             double size = 0;
+            Animation animation = null;
             if (!form.Accept(() => {
-                if (format == 2)
+                if (format >= 2)
                 {
                     size = Numbers.Range(Numbers.Read(pixels.Text, "Pixel width"), 64, 6000, "Pixel width");
                     if (size != (int)size) throw new InvalidDataException("Use a whole pixel count.");
+                    if (format >= 3)
+                        animation = new Animation(Scene, (int)size, int.Parse(fps.Text, Numbers.Invariant), format == 3, transparent.IsChecked == true);
                 }
                 else size = Numbers.Range(Numbers.Read(mm.Text, "Width"), 5, 2000, "Width");
             })) return;
-            var ext = new[] { "svg", "pdf", "png" }[format];
+            var ext = new[] { "svg", "pdf", "png", "gif", "zip" }[format];
             var save = new SaveFileDialog { Filter = ext.ToUpperInvariant() + " figure|*." + ext, DefaultExt = "." + ext,
                 FileName = "Figure." + ext, OverwritePrompt = true };
             if (save.ShowDialog(window) != true) return;
+            if (animation != null) { RenderAnimation(animation, save.FileName); return; }
             var art = Projection.Compose(Scene, transparent.IsChecked == true);
             Project.WriteFile(save.FileName, output => {
                 if (format == 0) Export.Svg(art, output, size);
                 else if (format == 1) Export.Pdf(art, output, size);
                 else Export.Png(art, output, (int)size);
             });
+        }
+
+        internal void RenderAnimation(Animation animation, string path)
+        {
+            var dialog = new Window {
+                Owner = window, Title = "Export animation", WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                Width = 375, SizeToContent = SizeToContent.Height, ResizeMode = ResizeMode.NoResize,
+                Background = Palette.Brush(palette.Panel), Foreground = Palette.Brush(palette.Ink), ShowInTaskbar = false
+            };
+            var panel = new StackPanel { Margin = new Thickness(22) };
+            dialog.Content = panel;
+            var label = new TextBlock { FontSize = 16, Text = "Preparing frames…" };
+            var bar = new ProgressBar { Maximum = animation.Count, Height = 8, Margin = new Thickness(0, 12, 0, 18),
+                Foreground = Palette.Brush(palette.Accent) };
+            var cancel = new Button { Content = "Cancel", Padding = new Thickness(14, 6, 14, 6), HorizontalAlignment = HorizontalAlignment.Right };
+            panel.Children.Add(label);
+            panel.Children.Add(bar);
+            panel.Children.Add(cancel);
+            var cancellation = new CancellationTokenSource();
+            bool done = false;
+            Exception failure = null;
+            cancel.Click += delegate { dialog.Close(); };
+            dialog.Closing += (s, e) => {
+                if (done) return;
+                e.Cancel = true;
+                cancellation.Cancel();
+                cancel.IsEnabled = false;
+                label.Text = "Cancelling…";
+            };
+            var worker = new Thread(() => {
+                try
+                {
+                    Project.WriteFile(path, stream => animation.Write(stream, frame => {
+                        cancellation.Token.ThrowIfCancellationRequested();
+                        dialog.Dispatcher.BeginInvoke(new Action(() => {
+                            bar.Value = frame;
+                            label.Text = "Frame " + frame + " of " + animation.Count;
+                        }));
+                    }));
+                }
+                catch (OperationCanceledException) { }
+                catch (Exception ex) { failure = ex; }
+                finally
+                {
+                    dialog.Dispatcher.BeginInvoke(new Action(() => { done = true; dialog.Close(); }));
+                }
+            });
+            worker.SetApartmentState(ApartmentState.STA);
+            dialog.Loaded += delegate { worker.Start(); };
+            dialog.ShowDialog();
+            cancellation.Dispose();
+            if (failure != null) throw new IOException("Animation export failed. " + failure.Message, failure);
         }
     }
 }

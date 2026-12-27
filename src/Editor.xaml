@@ -242,6 +242,7 @@
           <Button x:Name="Home" ToolTip="Reset camera"/>
           <Button x:Name="Top" Content="Top" ToolTip="View from +Z"/>
           <Button x:Name="Side" Content="Side" ToolTip="View from +Y"/>
+          <Button x:Name="Camera" ToolTip="Camera animation · K to add or update a keyframe"/>
         </StackPanel>
       </DockPanel>
       <WrapPanel x:Name="Legend" Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,13" MaxHeight="64"/>

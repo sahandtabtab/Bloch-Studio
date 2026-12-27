@@ -65,6 +65,7 @@ namespace Bloch
             Click("Minus", () => Zoom(1 / 1.15));
             Click("Zoom", () => Zoom(0));
             Click("Focus", Present);
+            Click("Camera", CameraOptions);
             Click("Play", Play);
             Click("Next", () => Step(1));
             Click("Prev", () => Step(-1));
@@ -137,7 +138,8 @@ namespace Bloch
             Button("Remove").IsEnabled = Scene.Layers.Count > 1;
             Button("Import").IsEnabled = Scene.Demo || Scene.Layers.Count < Figure.MaxLayers;
             Button("Duplicate").IsEnabled = Scene.Layers.Count < Figure.MaxLayers;
-            Button("Play").IsEnabled = Button("Prev").IsEnabled = Button("Next").IsEnabled = Scene.Duration > 0;
+            Button("Camera").IsEnabled = Button("Play").IsEnabled = Button("Prev").IsEnabled = Button("Next").IsEnabled = Scene.Duration > 0;
+            Ui.ButtonText(Button("Camera"), "Camera", Scene.Keys.Count == 0 ? "Camera" : "Keys · " + Scene.Keys.Count);
             Ui.ButtonText(Button("Theme"), Scene.Dark ? "Sun" : "Moon", Scene.Dark ? "Light" : "Dark");
             Button("Loop").Foreground = Palette.Brush(Scene.Loop ? palette.Accent : palette.Muted);
             Button("Loop").Background = Palette.Brush(Scene.Loop ? palette.Hover : palette.Panel);
@@ -171,6 +173,7 @@ namespace Bloch
 
         void Frame()
         {
+            if (Scene.Keys.Count > 0) Button("Zoom").Content = ZoomLabel(Scene.View);
             var l = Scene.Active;
             var v = l.Value(Scene.Time);
             double[] components = { v.X, v.Y, v.Z, v.Length };

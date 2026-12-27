@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Text;
 using System.Windows;
@@ -50,6 +51,56 @@ namespace Bloch
                 frame.CopyPixels(new Int32Rect(0, 0, 1, 1), pixel, 4, 0);
                 Check(frame.PixelWidth == 300 && pixel[3] == 0, "transparent PNG");
             }
+            f.Orbit();
+            f.Speed = 2;
+            var clip = new Animation(f, 240, 5, true, false);
+            int count = 0;
+            Project.WriteFile(Path.GetFullPath("out/example.gif"), s => clip.Write(s, n => count = n));
+            using (var gif = File.OpenRead("out/example.gif"))
+            {
+                var decoder = new GifBitmapDecoder(gif, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+                Check(count == 25 && decoder.Frames.Count == count, "GIF count");
+                var metadata = (BitmapMetadata)decoder.Frames[12].Metadata;
+                Check((ushort)metadata.GetQuery("/grctlext/Delay") == 20, "GIF timing");
+                Check(decoder.Frames[14].PixelWidth == 240, "GIF frame width");
+                var still = new PngBitmapEncoder();
+                still.Frames.Add(decoder.Frames[14]);
+                Project.WriteFile(Path.GetFullPath("out/gif-frame.png"), still.Save);
+                var rgba = new FormatConvertedBitmap(decoder.Frames[14], System.Windows.Media.PixelFormats.Bgra32, null, 0);
+                var flat = new byte[4 * 240];
+                rgba.CopyPixels(new Int32Rect(0, 0, 240, 1), flat, flat.Length, 0);
+                Check(Enumerable.Range(0, 240).All(i => flat[i * 4] == 244 && flat[i * 4 + 1] == 249 &&
+                    flat[i * 4 + 2] == 250), "GIF preserves the paper color without dithering");
+            }
+            Near(f.Time, f.Start, "export leaves playhead intact");
+            Invalid(() => new Animation(f, 120, 30, true, false));
+            f.Speed = 1;
+            f.Layers.Clear();
+            f.Layers.Add(new Layer { Name = "Test", Data = Read("0,0,1\n0,0,-1", 15) });
+            var longClip = new Animation(f, 128, 60, false, true);
+            Check(longClip.Count == 900, "15 s at 60 fps");
+            Near(longClip.Time(899), 899.0 / 60, "right boundary excluded");
+            f.Speed = 10;
+            using (var stream = new MemoryStream())
+            {
+                new Animation(f, 128, 2, false, true).Write(stream, n => { });
+                stream.Position = 0;
+                using (var zip = new ZipArchive(stream, ZipArchiveMode.Read))
+                {
+                    Check(zip.Entries.Count == 3 && zip.Entries.Last().FullName == "frame_000002.png", "numbered PNG archive");
+                    using (var last = new MemoryStream())
+                    {
+                        using (var entry = zip.Entries.Last().Open()) entry.CopyTo(last);
+                        last.Position = 0;
+                        Check(BitmapFrame.Create(last).PixelWidth == 128, "decodable PNG frame");
+                    }
+                }
+            }
+            string path = Path.GetFullPath("out/cancel-test.tmp");
+            File.WriteAllText(path, "intact");
+            try { Project.WriteFile(path, output => clip.Write(output, n => { throw new OperationCanceledException(); })); }
+            catch (OperationCanceledException) { }
+            Check(File.ReadAllText(path) == "intact", "cancel preserves previous output");
         }
     }
 }

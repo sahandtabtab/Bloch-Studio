@@ -103,7 +103,7 @@ namespace Bloch
         {
             var next = Scene.Copy();
             change(next);
-            next.Seek(next.Time);
+            if (next.Time < next.Start || next.Time > next.End) next.Seek(next.Time);
             next.Validate();
             Stop();
             if (undo.Count == 32) undo.RemoveAt(0);
@@ -127,10 +127,33 @@ namespace Bloch
 
         void SetCamera(Camera camera)
         {
+            if (Scene.Keys.Count > 0) Stop();
             Scene.View = camera;
             if (!Scene.Demo) dirty = true;
             Button("Zoom").Content = ZoomLabel(camera);
             sphere.InvalidateVisual();
+        }
+
+        void AddKey()
+        {
+            if (Scene.Duration > 0) Edit(f => f.Keys[f.Time] = f.View);
+        }
+
+        void CameraOptions()
+        {
+            Stop();
+            var options = new System.Collections.Generic.Dictionary<string, Action>();
+            options.Add(Scene.Keys.ContainsKey(Scene.Time) ? "Update keyframe     K" : "Add keyframe     K", AddKey);
+            if (Scene.Keys.ContainsKey(Scene.Time))
+                options.Add("Remove keyframe", () => Edit(f => { f.Keys.Remove(f.Time); f.Seek(f.Time); }));
+            if (Scene.Keys.Count > 0)
+            {
+                options.Add(Scene.Ease ? "Switch to linear motion" : "Switch to smooth motion",
+                    () => Edit(f => { f.Ease = !f.Ease; f.Seek(f.Time); }));
+                options.Add("Clear camera track", () => Edit(f => { f.Keys.Clear(); f.Ease = true; }));
+            }
+            options.Add(Scene.Keys.Count == 0 ? "360° orbit" : "Replace track with 360° orbit", () => Edit(f => f.Orbit()));
+            Ui.Options(Button("Camera"), options.Keys.ToArray(), -1, i => Try(options.Values.ElementAt(i)));
         }
 
         static string ZoomLabel(Camera camera)
@@ -219,6 +242,7 @@ namespace Bloch
                     case Key.Home: Seek(Scene.Start); break;
                     case Key.End: Seek(Scene.End); break;
                     case Key.Space: if (!args.IsRepeat) Play(); break;
+                    case Key.K: if (!args.IsRepeat) AddKey(); break;
                     case Key.F: if (!args.IsRepeat) Present(); break;
                     case Key.Escape: if (presentation) Present(); break;
                     default: return;

@@ -72,7 +72,13 @@ namespace Bloch
         public PlotView()
         {
             Cursor = Cursors.Cross;
-            MouseLeftButtonDown += (s, e) => { CaptureMouse(); Seek(e.GetPosition(this).X); };
+            MouseLeftButtonDown += (s, e) => {
+                var point = e.GetPosition(this);
+                foreach (double key in Figure.Keys.Keys)
+                    if (point.Y < Top + 10 && Math.Abs(X(key) - point.X) < 7) { Scrub(key); return; }
+                CaptureMouse();
+                Seek(point.X);
+            };
             MouseLeftButtonUp += delegate { ReleaseMouseCapture(); };
             MouseMove += (s, e) => { if (IsMouseCaptured) Seek(e.GetPosition(this).X); };
         }
@@ -192,6 +198,13 @@ namespace Bloch
             var overlay = new Artwork(ActualWidth, ActualHeight);
             overlay.Line(new Point(X(t), Top - 4), new Point(X(t), Top + extent + 4), colors.Ink, 1.25);
             overlay.Circle(new Point(X(t), Top - 4), 3.5, colors.Ink);
+            foreach (double key in Figure.Keys.Keys)
+            {
+                if (key < Figure.Start || key > Figure.End) continue;
+                double x = X(key);
+                overlay.Path(new[] { new Point(x, 1), new Point(x + 6, 7), new Point(x, 13), new Point(x - 6, 7) },
+                    colors.Panel, 1, false, key == t ? colors.Accent : colors.Colors[1]);
+            }
             if (!Compare || visible.Count >= 2)
                 foreach (var layer in visible)
                 {

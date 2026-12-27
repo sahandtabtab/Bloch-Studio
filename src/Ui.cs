@@ -54,7 +54,8 @@ namespace Bloch
             { "Reload", "M2,8 A7,7 0 1 1 3,13 M2,3 V8 H7" },
             { "Duplicate", "M6,6 H16 V16 H6 Z M 2,12 V2 H12" },
             { "Remove", "M2,4 H16 M6,4 V2 H12 V4 M4,4 L5,16 H13 L14,4 M7.5,7 V13 M10.5,7 V13" },
-            { "Down", "M 5,7 L 9,11 13,7" }
+            { "Down", "M 5,7 L 9,11 13,7" },
+            { "Camera", "M 9,1.5 L16.5,9 9,16.5 1.5,9 Z" }
         };
 
         public static Grid Icon(string id)

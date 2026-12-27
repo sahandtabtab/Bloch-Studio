@@ -22,7 +22,10 @@ namespace Bloch
                 Attr("speed", f.Speed), Attr("loop", f.Loop), Attr("channel", f.Channel),
                 Attr("dark", f.Dark), Attr("axes", f.Axes), Attr("labels", f.Labels), Attr("equator", f.Equator),
                 Attr("grid", f.Grid), Attr("projection", f.Projection),
-                Attr("yaw", f.View.Yaw), Attr("pitch", f.View.Pitch), Attr("zoom", f.View.Zoom));
+                Attr("yaw", f.View.Yaw), Attr("pitch", f.View.Pitch), Attr("zoom", f.View.Zoom), Attr("ease", f.Ease));
+            foreach (var key in f.Keys)
+                root.Add(new XElement("camera", Attr("time", key.Key), Attr("yaw", key.Value.Yaw),
+                    Attr("pitch", key.Value.Pitch), Attr("zoom", key.Value.Zoom)));
             foreach (var l in f.Layers)
             {
                 var csv = new StringBuilder();
@@ -68,12 +71,18 @@ namespace Bloch
             var f = new Figure {
                 Time = Number(root, "time"), Selected = Integer(root, "selected"), Speed = Number(root, "speed"),
                 Loop = Bool(root, "loop"), Channel = Choice<Channel>(root, "channel"), Dark = Bool(root, "dark"),
+                Ease = root.Attribute("ease") == null || Bool(root, "ease"),
                 Axes = Bool(root, "axes"), Labels = Bool(root, "labels"), Equator = Bool(root, "equator"),
                 Grid = Bool(root, "grid"), Projection = Bool(root, "projection"),
                 View = new Camera(Number(root, "yaw"), Number(root, "pitch"), Number(root, "zoom"))
             };
             foreach (var node in root.Elements())
             {
+                if (node.Name == "camera")
+                {
+                    f.Keys.Add(Number(node, "time"), new Camera(Number(node, "yaw"), Number(node, "pitch"), Number(node, "zoom")));
+                    continue;
+                }
                 var samples = node.Element("samples");
                 if (node.Name != "layer" || samples == null || f.Layers.Count >= Figure.MaxLayers)
                     throw new InvalidDataException("Unexpected project content or too many layers.");

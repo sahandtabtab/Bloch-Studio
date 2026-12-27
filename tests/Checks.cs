@@ -61,6 +61,18 @@ namespace Bloch
             Near(Figure.Measure(Channel.Separation, -a, a), 2, "separation");
             var f = Example();
             Near(f.Duration, 4, "union");
+            var moving = f.Copy();
+            moving.Orbit();
+            var home = moving.View;
+            moving.Seek(moving.Start + moving.Duration * .125);
+            Near(moving.View.Yaw, home.Yaw + Math.PI / 4, "continuous orbit");
+            Near(moving.Active.Value(moving.Time).Length, f.Active.Value(moving.Time).Length, "independent camera");
+            Check(f.Keys.Count == 0, "independent camera track");
+            f.Keys.Add(0, new Camera(3, 0, .5));
+            f.Keys.Add(3, new Camera(-3, .4, 2));
+            f.Seek(1.5);
+            Near(f.View.Yaw, Math.PI, "cross the yaw seam");
+            Near(f.View.Zoom, 1, "log zoom");
             Near(f.Layers[1].Value(f.Time).X, .5, "offset");
             var copy = f.Copy();
             copy.Active.Width = 3;
@@ -73,6 +85,7 @@ namespace Bloch
                 Check(saved.Grid && saved.Active.Name == f.Active.Name && saved.Layers.Count == 2, "round trip");
                 Near(saved.Active.Value(saved.Time).Z, -.125, "irregular time");
                 Near(saved.Layers[1].Offset, -.5, "offset retained");
+                Near(saved.CameraAt(1.5).Pitch, .2, "camera keys retained");
                 var damaged = Encoding.UTF8.GetString(stream.ToArray()).Replace("version=\"1\"", "version=\"4\"");
                 Invalid(() => Project.Load(new MemoryStream(Encoding.UTF8.GetBytes(damaged))));
             }
@@ -87,6 +100,12 @@ namespace Bloch
             try
             {
                 Thread.CurrentThread.CurrentCulture = CultureInfo.GetCultureInfo("de-DE");
+                if (args.Length == 1 && args[0] == "--windows")
+                {
+                    WindowChecks();
+                    Console.WriteLine("Passed {0} desktop checks.", checks);
+                    return 0;
+                }
                 ModelChecks();
                 if (args.Length > 0 && !string.IsNullOrEmpty(args[0]))
                 {

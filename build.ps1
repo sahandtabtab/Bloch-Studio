@@ -34,7 +34,8 @@ try {
     $framework = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
     $compiler = Join-Path $framework 'csc.exe'
     $flags = @('/nologo', '/noconfig', '/optimize+', '/warnaserror+', '/codepage:65001',
-               '/r:System.dll', '/r:System.Core.dll', '/r:System.Xml.dll', '/r:System.Xml.Linq.dll')
+               '/r:System.dll', '/r:System.Core.dll', '/r:System.Xml.dll', '/r:System.Xml.Linq.dll',
+               '/r:System.IO.Compression.dll')
     foreach ($name in 'WindowsBase','PresentationCore','PresentationFramework','System.Xaml') {
         $library = Join-Path $framework "WPF\$name.dll"
         if (!(Test-Path -LiteralPath $library)) { $library = Join-Path $framework "$name.dll" }

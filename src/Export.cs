@@ -68,6 +68,13 @@ namespace Bloch
 
         public static void Png(Artwork art, Stream output, int pixels)
         {
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(Render(art, pixels)));
+            encoder.Save(output);
+        }
+
+        public static BitmapSource Render(Artwork art, int pixels)
+        {
             var drawing = new DrawingVisual();
             using (var dc = drawing.RenderOpen())
             {
@@ -75,16 +82,21 @@ namespace Bloch
                 art.Draw(dc);
                 dc.Pop();
             }
-            WriteBitmap(drawing, pixels, (int)Math.Round(pixels * art.Height / art.Width), output);
+            return Raster(drawing, pixels, (int)Math.Round(pixels * art.Height / art.Width));
         }
 
         public static void WriteBitmap(Visual source, int width, int height, Stream output)
         {
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(Raster(source, width, height)));
+            encoder.Save(output);
+        }
+
+        static BitmapSource Raster(Visual source, int width, int height)
+        {
             var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
             bitmap.Render(source);
-            var encoder = new PngBitmapEncoder();
-            encoder.Frames.Add(BitmapFrame.Create(bitmap));
-            encoder.Save(output);
+            return bitmap;
         }
 
         static string PdfColor(string hex)

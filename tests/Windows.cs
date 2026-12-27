@@ -1,0 +1,55 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Threading;
+
+namespace Bloch
+{
+    static partial class Tests
+    {
+        static void DialogCheck(Window owner, string title, string capture, bool accept)
+        {
+            owner.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() => {
+                var dialog = owner.OwnedWindows.OfType<Window>().Single(w => w.IsVisible);
+                Check(dialog.Title == title, "dialog title");
+                var content = (FrameworkElement)dialog.Content;
+                Project.WriteFile(Path.GetFullPath("out/" + capture + ".png"), s =>
+                    Export.WriteBitmap(content, (int)content.ActualWidth, (int)content.ActualHeight, s));
+                var box = (StackPanel)((ScrollViewer)content).Content;
+                var buttons = (StackPanel)box.Children[box.Children.Count - 1];
+                if (!accept) { dialog.DialogResult = false; return; }
+                var confirm = buttons.Children.OfType<Button>().Single(b => b.IsDefault);
+                confirm.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                if (dialog.IsVisible) dialog.DialogResult = false;
+            }));
+        }
+
+        // Optional integration checks, run only in an interactive Windows session.
+        static void WindowChecks()
+        {
+            new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+            var owner = new Window { Width = 1200, Height = 810, Left = -30000, Top = -30000,
+                ShowInTaskbar = false, ShowActivated = false, WindowStartupLocation = WindowStartupLocation.Manual };
+            var editor = new Editor(owner, Bloch.Example.Create());
+            owner.Show();
+            string csv = Path.GetFullPath("out/trial.csv");
+            File.WriteAllText(csv, "time,x,y,z\n0,1,0,0\n.2,0,0,1\n.5,0,1,0\n");
+            DialogCheck(owner, "Import trajectory", "import", true);
+            editor.OpenFile(csv, false);
+            Check(editor.Scene.Active.Data.Count == 3 && editor.Scene.Time == .5, "import dialog");
+            DialogCheck(owner, "Export figure", "export", false);
+            editor.ExportFigure();
+            editor.Edit(f => { f.Dark = true; f.Orbit(); });
+            string path = Path.GetFullPath("out/motion.gif");
+            editor.RenderAnimation(new Animation(editor.Scene, 240, 10, true, false), path);
+            Check(File.ReadAllBytes(path).Last() == 0x3b, "animation worker");
+            DialogCheck(owner, "Reload trajectory", "reload", true);
+            editor.OpenFile(csv, true);
+            Check(editor.Scene.Keys.Count == 5, "reload keeps camera track");
+            owner.Hide();
+        }
+    }
+}

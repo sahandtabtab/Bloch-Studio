@@ -125,6 +125,20 @@ namespace Bloch
         public double Yaw, Pitch, Zoom;
         public Camera(double yaw, double pitch, double zoom) { Yaw = yaw; Pitch = pitch; Zoom = zoom; }
         public static Camera Home { get { return new Camera(.61, .40, 1); } }
+
+        public void Validate()
+        {
+            Numbers.Range(Zoom, 1e-18, 8, "Zoom");
+            Numbers.Range(Pitch, -Math.PI / 2, Math.PI / 2, "Elevation");
+            Numbers.Range(Yaw, -1e6, 1e6, "Azimuth");
+        }
+
+        public static Camera Between(Camera a, Camera b, double u)
+        {
+            double turn = Math.IEEERemainder(b.Yaw - a.Yaw, 2 * Math.PI);
+            return new Camera(a.Yaw + turn * u, a.Pitch + (b.Pitch - a.Pitch) * u,
+                Numbers.Clamp(a.Zoom * Math.Pow(b.Zoom / a.Zoom, u), 1e-18, 8));
+        }
     }
 
     sealed class Figure
@@ -134,6 +148,8 @@ namespace Bloch
         public int Selected;
         public Layer Active { get { return Layers[Selected]; } }
         public Camera View = Camera.Home;
+        public SortedList<double, Camera> Keys = new SortedList<double, Camera>();
+        public bool Ease = true;
         public bool Axes = true, Labels = true, Equator = true, Grid, Projection, Dark;
         public bool Demo;
         public double Time;
@@ -143,12 +159,43 @@ namespace Bloch
         public Channel Channel = Channel.Z;
         public double Speed = 1;
         public bool Loop = true;
-        public void Seek(double t) { Time = Numbers.Clamp(t, Start, End); }
+        public void Seek(double t)
+        {
+            Time = Numbers.Clamp(t, Start, End);
+            if (Keys.Count > 0) View = CameraAt(Time);
+        }
+
+        public Camera CameraAt(double t)
+        {
+            if (Keys.Count == 0) return View;
+            int right = 0;
+            while (right < Keys.Count && Keys.Keys[right] < t) right++;
+            if (right == Keys.Count) return Keys.Values[right - 1];
+            if (right == 0 || Keys.Keys[right] == t) return Keys.Values[right];
+            double start = Keys.Keys[right - 1];
+            double u = (t - start) / (Keys.Keys[right] - start);
+            if (Ease) u = u * u * (3 - 2 * u);
+            return Camera.Between(Keys.Values[right - 1], Keys.Values[right], u);
+        }
+
+        public void Orbit()
+        {
+            if (Duration <= 0) throw new InvalidDataException("An orbit requires a time range.");
+            Keys.Clear();
+            Ease = false;
+            for (int i = 0; i <= 4; i++)
+            {
+                double at = i == 4 ? End : Start + Duration * (i / 4.0);
+                Keys[at] = new Camera(View.Yaw + i * Math.PI / 2, View.Pitch, View.Zoom);
+            }
+            Seek(Start);
+        }
 
         public Figure Copy()
         {
             var copy = (Figure)MemberwiseClone();
             copy.Layers = Layers.Select(x => x.Copy()).ToList();
+            copy.Keys = new SortedList<double, Camera>(Keys);
             return copy;
         }
 
@@ -157,9 +204,12 @@ namespace Bloch
             if (Layers.Count < 1 || Layers.Count > MaxLayers || Selected < 0 || Selected >= Layers.Count)
                 throw new InvalidDataException("A figure needs 1 to " + MaxLayers + " trajectories and a valid selection.");
             foreach (var layer in Layers) layer.Validate();
-            Numbers.Range(View.Zoom, 1e-18, 8, "Zoom");
-            Numbers.Range(View.Pitch, -Math.PI / 2, Math.PI / 2, "Elevation");
-            Numbers.Range(View.Yaw, -1e6, 1e6, "Azimuth");
+            View.Validate();
+            foreach (var key in Keys)
+            {
+                Numbers.Range(key.Key, -2e15, 2e15, "Keyframe time");
+                key.Value.Validate();
+            }
             Numbers.Range(Time, Start, End, "Playhead");
             Numbers.Range(Speed, .001, 10000, "Speed");
         }
