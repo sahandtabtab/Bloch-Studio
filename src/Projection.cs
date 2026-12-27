@@ -1,0 +1,161 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Windows;
+using V = System.Windows.Media.Media3D.Vector3D;
+
+namespace Bloch
+{
+    sealed class Projection
+    {
+        public const double Size = 640;
+        public static readonly Point Center = new Point(Size / 2, Size / 2);
+        readonly V right, down;
+        readonly double radius;
+        readonly Palette colors;
+        readonly Artwork art;
+        readonly List<Point> labels = new List<Point>();
+        static readonly V X = new V(1, 0, 0), Y = new V(0, 1, 0), Z = new V(0, 0, 1);
+
+        public Projection(Camera camera, Palette colors, Artwork art)
+        {
+            right = new V(-Math.Sin(camera.Yaw), Math.Cos(camera.Yaw), 0);
+            down = new V(Math.Sin(camera.Pitch) * Math.Cos(camera.Yaw),
+                         Math.Sin(camera.Pitch) * Math.Sin(camera.Yaw), -Math.Cos(camera.Pitch));
+            radius = 242 * camera.Zoom;
+            this.art = art;
+            this.colors = colors;
+        }
+
+        public Point Project(V v)
+        {
+            return Center + new Vector(V.DotProduct(v, right), V.DotProduct(v, down)) * radius;
+        }
+
+        // Start at the limb in this plane, then advance toward the viewer for the solid half.
+        void Section(V u, V v, double strength)
+        {
+            var eye = V.CrossProduct(down, right);
+            double a = V.DotProduct(eye, u), b = V.DotProduct(eye, v);
+            double length = Math.Sqrt(a * a + b * b);
+            if (length < .001) return;
+            var near = (a * u + b * v) / length;
+            var limb = (b * u - a * v) / length;
+            var front = new Point[161];
+            var back = new Point[161];
+            for (int i = 0; i < front.Length; ++i)
+            {
+                double angle = Math.PI * i / (front.Length - 1);
+                var edge = Math.Cos(angle) * limb;
+                var depth = Math.Sin(angle) * near;
+                front[i] = Project(edge + depth);
+                back[i] = Project(edge - depth);
+            }
+            art.Path(back, colors.Tone(colors.Ink, .62 * strength), 1.25, true);
+            art.Path(front, colors.Tone(colors.Ink, strength), 1.25);
+        }
+
+        void Arrow(Point end, string color, double width, double head)
+        {
+            var along = end - Center;
+            if (along.Length < .001) return;
+            head = Math.Min(head, along.Length * .48);
+            along.Normalize();
+            var across = new Vector(-along.Y, along.X) * (head * .28);
+            var neck = end - along * head;
+            art.Line(Center, neck + along * (head * .3), color, Math.Min(width, head * .4));
+            art.Path(new[] { end, neck + across, neck + along * (.13 * head), neck - across }, null, 0, false, color);
+        }
+
+        void Label(Point p, string value)
+        {
+            if (labels.Any(q => (p - q).Length < 32)) return;
+            labels.Add(p);
+            art.Text(p, value, 25, colors.Ink, value.Length == 1);
+        }
+
+        void Axis(V dir, string name, bool labelsOn)
+        {
+            Vector displacement = Project(dir) - Center;
+            if (displacement.Length < .17 * radius) return;
+            art.Line(Center - displacement, Center, colors.Tone(colors.Ink, .41), 1.1, true);
+            Arrow(Center + displacement * 1.105, colors.Tone(colors.Ink, .86), 1.3, 14);
+            if (!labelsOn) return;
+            double length = displacement.Length * 1.105 + 23;
+            if (Math.Abs(length - radius) < 20) length = radius + 22;
+            displacement.Normalize();
+            Label(Center + displacement * length, name);
+            if (dir == Z) Label(Center - displacement * length, "|1⟩");
+        }
+
+        void Trace(Layer layer, double time)
+        {
+            var data = layer.Data;
+            double now = layer.Local(time);
+            var color = colors.Colors[layer.Color];
+            int last = layer.Trail == Trail.Entire ? data.Count - 1 : data.Index(now);
+            int start = 0;
+            if (layer.Trail == Trail.Recent)
+            {
+                double cutoff = now - (data.End - data.Start) * .2;
+                start = data.Index(cutoff);
+                if (start < last && data.Time(start) < cutoff) start++;
+            }
+            if (layer.Trail == Trail.None) return;
+            if (layer.Stroke == Stroke.Points)
+            {
+                for (int i = start; i <= last; ++i)
+                    art.Circle(Project(data.At(i) * layer.Scale), 4.1 * layer.Width, color);
+            }
+            else
+            {
+                var points = new List<Point>(last - start + 2);
+                for (int i = start; i <= last; ++i) points.Add(Project(data.At(i) * layer.Scale));
+                if (layer.Trail != Trail.Entire && layer.Sampling == Sampling.Linear && now > data.Time(last))
+                    points.Add(Project(layer.Value(time) * layer.Scale));
+                art.Path(points, color, 2.65 * layer.Width, layer.Stroke == Stroke.Dashed);
+            }
+        }
+
+        void Marker(Layer layer, double time, bool projection)
+        {
+            string color = colors.Colors[layer.Color];
+            var v = layer.Value(time) * layer.Scale;
+            var p = Project(v);
+            if (projection)
+            {
+                var xy = Project(new V(v.X, v.Y, 0));
+                art.Path(new[] { Center, xy, p }, colors.Tone(color, .6), 1.6, true);
+                art.Circle(xy, 3.4, color);
+            }
+            if (layer.Arrow) Arrow(p, color, 4.4 * layer.Width, 24 * layer.Width);
+            if (layer.Tip || (layer.Arrow && (Center - p).Length < .001)) art.Circle(p, 4 * layer.Width, color);
+        }
+
+        public static Artwork Compose(Figure f, bool transparent = false)
+        {
+            var art = new Artwork(Size, Size);
+            var colors = new Palette(f.Dark);
+            var lens = new Projection(f.View, colors, art);
+            if (!transparent)
+                art.Path(new[] { new Point(), new Point(Size, 0), new Point(Size, Size), new Point(0, Size) },
+                    null, 0, false, colors.Paper);
+            art.Circle(Center, lens.radius, transparent ? null : colors.Shell, colors.Tone(colors.Ink, .86), 1.35);
+            if (f.Grid)
+            {
+                lens.Section(Y, Z, .28);
+                lens.Section(Z, X, .28);
+            }
+            if (f.Equator) lens.Section(X, Y, .66);
+            if (f.Axes)
+            {
+                lens.Axis(Z, "|0⟩", f.Labels);
+                lens.Axis(X, "x", f.Labels);
+                lens.Axis(Y, "y", f.Labels);
+            }
+            foreach (var l in f.Layers.Where(l => l.Visible)) lens.Trace(l, f.Time);
+            foreach (var l in f.Layers.Where(l => l.Visible)) lens.Marker(l, f.Time, f.Projection);
+            return art;
+        }
+    }
+}
