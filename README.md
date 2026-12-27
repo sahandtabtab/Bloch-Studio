@@ -24,6 +24,19 @@ If you have the source checkout, [build it locally](#build-and-check) to create 
 
 Open the theme menu in the top bar. **Classic Light** and **Classic Dark** retain the color palette. **[Minimal Light](docs/minimal-light.png)** and **[Minimal Dark](docs/minimal-dark.png)** use neutral backgrounds, gray tones and fewer rules. Use different strokes or points to distinguish overlapping trajectories in monochrome. Each project remembers its theme. The **Figure theme** menu in Export can override it for one export.
 
+## Switch between rotating and lab frames
+
+Under **Figure → Frame**, choose **Lab** and enter the signed Larmor frequency $\omega_0/(2\pi)$ in Hz. Press **Enter** to apply it. Select **Rotating** to return to the original view. The switch works in both Visualize and Simulate and preserves the playhead, playback state, camera and waveform.
+
+Open **Simulate** from the built-in demo to try the X inversion preset. Select **Lab**, enter `3000`, and press **Enter**. Press **Home** on the keyboard and then **Space** to play from the start. The reference frame makes three turns during the 1 ms sequence. Toggle back to **Rotating** while it plays to see the same inversion along a meridian. [See the lab-frame result with component plots](docs/lab-frame.png).
+
+- The default **Rotating** view shows imported XYZ values as supplied. **Lab** assumes that every layer starts with rotating-frame data. Leave already laboratory-frame measurements in their original view to avoid a second transformation.
+- Each point uses $\mathbf M_\mathrm{lab}(t)=R_z(-\omega_0 t)\mathbf M_\mathrm{rot}(t)$. The frames coincide at source time zero. Positive frequencies turn +X toward −Y. Source timestamps are in seconds. Shifting a layer on the timeline moves its entire path without changing its phase.
+- Linear XYZ interpolation and spin evolution happen before the change of frame. **Hold samples** keeps the last measured vector at its acquisition phase. Point markers retain their original sample times.
+- The same frequency applies to the entire ensemble. The solver includes member offsets once, in the rotating frame. Vectors, the weighted mean, the end marker, angles, component plots and final response follow the selected frame.
+
+Smooth lab curves retain the source samples and use at least 64 intervals per Larmor turn, up to 250,000 points per curve. For very fast precession, shorten the physical interval or set **Trail → Off** on each visible layer and **Plots → Hide all plots** to inspect just the vectors. Increasing playback **Duration** makes the motion easier to follow without changing the number of physical turns.
+
 ## Simulate a control sequence
 
 Bloch Studio opens in the trajectory viewer. Choose **Simulate** in the top bar to open the three waveform rows. A single X pulse replaces the built-in demo. If you have imported measurements, the simulation is added as a separate layer. **Visualize** returns to the ordinary figure controls and keeps the result. Select the simulated layer and choose **Edit controls** to resume editing. Duplicate a simulated layer in Visualize to compare two different pulses.
@@ -47,7 +60,7 @@ Right-drag to scrub, or choose **Scrub**. Press **Esc** to abandon a stroke. Dur
 
 ### Fields and conventions
 
-The model uses $H/\hbar=\mathbf b\cdot\boldsymbol\sigma/2$ and $d\mathbf M/dt=\mathbf b\times\mathbf M$. With this convention a positive X quarter turn sends +Z to −Y. The initial X, Y and Z entries set the magnetization without normalizing its length.
+New sequences use $H/\hbar=-\mathbf b(t)\cdot\boldsymbol\sigma/2$ and $d\mathbf M/dt=\mathbf M\times\mathbf b$. A positive X quarter turn sends +Z to +Y. The initial X, Y and Z entries set the magnetization without normalizing its length. Simulations saved in version 2 projects reopen with **H = +b · σ / 2 (legacy)** to preserve their original motion. You can change the sign under **Controls**. CSV files carry no sign setting.
 
 - **Absolute** accepts signed angular frequencies in rad/s. **Normalized** uses dimensionless inputs. Ω₁ multiplies both transverse controls. Clear **Use Ω₁ for Z** to set an independent Z calibration. Δω adds to the Z component in both modes. Enter decimal numbers or expressions such as `2*pi*1000` for 1 kHz.
 - For a normalized input and an ensemble member with RF gain $g$ and extra offset $\delta$, the field is $(g\,\Omega_1 u_x, g\,\Omega_1 u_y, \Omega_z u_z + \Delta\omega + \delta)$. Switching units converts the current controls. **Range ±** sets the amplitude available for drawing.
@@ -64,7 +77,9 @@ t,bx,by,bz
 0.001,0,0,0
 ```
 
-Use `t,ux,uy,uz` for normalized inputs. The import dialog allows column mapping and time units. With no time column the samples span the current length. **Save CSV** offers raw controls, the calibrated nominal field including Δω, the mean XYZ trajectory or all final spin states. CSV times are in seconds on the layer's own clock. When reimporting a calibrated field use absolute values and set Δω to zero to avoid applying it twice.
+Use `t,ux,uy,uz` for normalized inputs. The import dialog allows column mapping and time units. With no time column the samples span the current length. CSV times are in seconds on the layer's own clock.
+
+**Save CSV → Control values** always saves the original rotating-frame waveforms. Use this option for editing and reimport. **Physical field**, **Magnetization XYZ** and **Final states** follow the current frame. The physical field is calibrated and includes Δω. In Lab, the transverse field rotates and the longitudinal field includes the carrier bias $+\omega_0$ for the default Hamiltonian or $-\omega_0$ for the legacy sign. Keep the editable waveforms in the rotating frame even when viewing the lab trajectory.
 
 ### Ensembles and response maps
 
@@ -116,7 +131,7 @@ time,x,y,z
 - Time offsets shift whole trajectories. The timeline spans the union of the layer ranges, including hidden layers. Outside a layer’s range its nearest endpoint is held. **Display scale** affects drawing only. Readouts, comparisons and saved samples retain the supplied magnitudes.
 - The current limits are 16 layers and 250,000 samples per layer. Large point clouds and long trails can slow preview. The sphere uses a right-handed frame with +Z up.
 
-Portable projects are XML files with embedded data, style settings, camera keys and playback settings. Viewer projects use version 1. Projects with simulations use version 2 and embed the original controls, calibrations, initial magnetization and ensemble parameters. Studio recomputes their trajectories on open. Display names initially come from the filenames. Review names and embedded data before sharing. Original source paths are omitted.
+Portable projects are XML files with embedded data, style settings, camera keys and playback settings. Projects with simulations or custom frame settings use version 3, which stores the frame, frequency and each simulation's Hamiltonian sign. Simulations retain the original controls, calibrations, initial magnetization and ensemble parameters. Studio recomputes their trajectories on open. The app also reads versions 1 and 2. Simple viewer projects keep version 1. Display names initially come from the filenames. Review names and embedded data before sharing. Original source paths are omitted.
 
 ## Camera and playback
 
@@ -143,7 +158,9 @@ The camera follows the shortest azimuth change between keys and interpolates zoo
 
 ## Export
 
-By default every format exports the square sphere view. Select panels under **Plots**, then check **Include visible plots** in **Export** to add them with a shared time axis and playhead. For simulations, **Include all three controls** adds the nominal calibrated fields in rad/s before member-specific gains and offsets. You can mix individual controls with magnetization rows in [one figure](docs/echo-plots.png).
+By default every format exports the square sphere view. **Export → View** starts with the current frame. Choose **Rotating frame** or **Lab frame** and adjust $\omega_0/(2\pi)$ in Hz for that file without changing the editor. Movies with fewer than eight frames per Larmor turn show a warning. Increase duration or frame rate to reduce apparent slow or reversed motion.
+
+Select panels under **Plots**, then check **Include visible plots** in **Export** to add them with a shared time axis and playhead. For simulations, **Include all three controls** adds the nominal calibrated fields in the export frame in rad/s before member-specific gains and offsets. You can mix individual controls with magnetization rows in [one figure](docs/echo-plots.png).
 
 The cursor follows the animation in GIF, MP4 and PNG sequences. The requested width stays fixed and the height grows with each panel. The dialog shows the final dimensions. Editor controls, camera key diamonds and the editor legend stay out of the file.
 
