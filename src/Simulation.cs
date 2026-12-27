@@ -17,7 +17,7 @@ namespace Bloch
     {
         public Track Input;
         public V Initial = new V(0, 0, 1);
-        public bool Normalized = true, Linked = true, Gaussian;
+        public bool Normalized = true, Linked = true, Gaussian, PositiveHamiltonian;
         public double XY = 2000 * Math.PI, Z = 2000 * Math.PI, Detuning;
         public double Limit = 1;
         public Sampling Mode = Sampling.Hold;
@@ -163,14 +163,20 @@ namespace Bloch
 
         static V Field(V b, V m) { return new V(m.X * b.X, m.X * b.Y, b.Z + m.Y); }
 
-        // H / hbar = b dot sigma / 2, so dM/dt = b cross M.
+        // H / hbar = -b dot sigma / 2, so dM/dt = M cross b.
         public static V Rotate(V v, V b, double dt)
         {
             double rate = b.Length;
             if (rate == 0 || dt == 0) return v;
             V n = b / rate;
             double a = rate * dt, c = Math.Cos(a);
-            return v * c + V.CrossProduct(n, v) * Math.Sin(a) + n * ((1 - c) * V.DotProduct(n, v));
+            return v * c + V.CrossProduct(v, n) * Math.Sin(a) + n * ((1 - c) * V.DotProduct(n, v));
+        }
+
+        V Advance(V v, V field, int member, double dt)
+        {
+            // Version 2 projects used +b dot sigma / 2, including offsets.
+            return Rotate(v, Field(field, Members[member]), Sequence.PositiveHamiltonian ? -dt : dt);
         }
 
         public SpinRun(Sequence input, SpinRun prior = null, bool preview = false, CancellationToken token = default(CancellationToken))
@@ -221,7 +227,8 @@ namespace Bloch
             }
             fields = steps.ToArray();
             starts = left.ToArray();
-            if (prior != null && Sequence.Initial == prior.Sequence.Initial && Members.SequenceEqual(prior.Members) &&
+            if (prior != null && Sequence.PositiveHamiltonian == prior.Sequence.PositiveHamiltonian &&
+                Sequence.Initial == prior.Sequence.Initial && Members.SequenceEqual(prior.Members) &&
                 times[0] == prior.Mean.Start)
             {
                 while (Reused < fields.Length && Reused < prior.fields.Length &&
@@ -239,7 +246,7 @@ namespace Bloch
                 for (int i = Reused; i < fields.Length; ++i)
                 {
                     if ((i & 2047) == 0) token.ThrowIfCancellationRequested();
-                    path[i + 1] = Rotate(path[i], Field(fields[i], member), times[i + 1] - times[i]);
+                    path[i + 1] = Advance(path[i], fields[i], j, times[i + 1] - times[i]);
                 }
                 for (int i = 0; i < times.Count; ++i) mean[i] += path[i] * (member.Z / total);
             }
@@ -253,7 +260,7 @@ namespace Bloch
             V b = fields[i];
             if (Sequence.Mode == Sampling.Linear)
                 b = starts[i] + (b - starts[i]) * (dt / (Mean.Time(i + 1) - Mean.Time(i)));
-            return Rotate(paths[j][i], Field(b, Members[j]), dt);
+            return Advance(paths[j][i], b, j, dt);
         }
 
         public V Final(int member) { return paths[member][Mean.Count - 1]; }

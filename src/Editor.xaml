@@ -422,6 +422,8 @@
             <Button x:Name="SaveWaves" Content="Save CSV" ToolTip="Export controls or computed magnetization"/>
           </UniformGrid>
           <TextBlock Text="C O N T R O L S" Style="{StaticResource Caption}"/>
+          <Button x:Name="Hamiltonian" Style="{StaticResource Field}" FontFamily="Cambria" Margin="0,0,0,6"
+                  ToolTip="Hamiltonian sign · The minus convention takes +Z toward +Y for a positive X field. Older projects use the plus sign."/>
           <DockPanel Margin="0,0,0,6">
             <Button DockPanel.Dock="Right" x:Name="ClockUnit" Width="65" Style="{StaticResource Field}" FontFamily="Cambria" Margin="4,0,0,0"/>
             <TextBlock Text="Length" VerticalAlignment="Center" Margin="0,0,6,0"/>

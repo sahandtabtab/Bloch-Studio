@@ -18,6 +18,7 @@ namespace Bloch
         static readonly double[] Seconds = { 1, .001, 1e-6, 1e-9 };
         static readonly string[] InputUnits = { "Normalized", "Absolute · rad/s" };
         static readonly string[] Between = { "Hold field", "Linear field" };
+        static readonly string[] Hamiltonians = { "H = −b · σ / 2", "H = +b · σ / 2  (legacy)" };
         static readonly string[] MemberStyles = { "Vectors and mean", "Tips and mean", "Mean only" };
         static readonly string[] Gradients = { "Color by offset", "Color by RF gain" };
         static readonly string[] Sweeps = { "Single spin", "RF amplitude", "Offset", "RF × offset grid", "Custom CSV" };
@@ -115,6 +116,8 @@ namespace Bloch
             Menu("ClockUnit", Units, () => unit, i => { unit = i; Refresh(); });
             Menu("WaveTool", ToolNames, () => (int)waves.Tool, i => { waves.Tool = (PenTool)i; Refresh(); });
             Menu("ControlMode", Between, () => (int)Current.Mode, i => Modify(s => s.Mode = (Sampling)i));
+            Menu("Hamiltonian", Hamiltonians, () => Current.PositiveHamiltonian ? 1 : 0,
+                i => Modify(s => s.PositiveHamiltonian = i == 1));
             Menu("ControlUnits", InputUnits, () => Current.Normalized ? 0 : 1, i => Modify(s => s.ConvertUnits(i == 0)));
             Menu("SpinStyle", MemberStyles, () => (int)Scene.Active.Members, i => Edit(f => f.Active.Members = (SpinStyle)i));
             Menu("SpinColor", Gradients, () => (int)Scene.Active.Gradient, i => Edit(f => f.Active.Gradient = (Gradient)i));
@@ -259,6 +262,7 @@ namespace Bloch
             Ui.SelectText(Button("Presets"), "Presets");
             Ui.SelectText(Button("ClockUnit"), Units[unit]);
             Ui.SelectText(Button("ControlMode"), Between[(int)s.Mode]);
+            Ui.SelectText(Button("Hamiltonian"), Hamiltonians[s.PositiveHamiltonian ? 1 : 0]);
             Ui.SelectText(Button("ControlUnits"), InputUnits[s.Normalized ? 0 : 1]);
             Ui.SelectText(Button("WaveTool"), ToolNames[(int)waves.Tool]);
             Button("Resample").Content = s.Input.Count + "…";

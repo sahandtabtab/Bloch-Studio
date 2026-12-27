@@ -27,7 +27,13 @@ namespace Bloch
         {
             var s = Sequence.Example(1);
             var r = new SpinRun(s);
-            Near(r.Value(.0005).Y, -1, "positive X sends Z to minus Y");
+            Near(r.Value(.0005).Y, 1, "positive X sends Z to plus Y");
+            var legacy = s.Copy();
+            legacy.PositiveHamiltonian = true;
+            var oldRun = new SpinRun(legacy, r);
+            Check(oldRun.Reused == 0, "changing Hamiltonian invalidates cached evolution");
+            Near(oldRun.Value(.0005).Y, -1, "old positive Hamiltonian");
+            Near(oldRun.Value(.0004123).Y, -r.Value(.0004123).Y, "sign at fractional playhead");
             Near(r.Value(.001).Z, -1, "pi inversion");
             Near(r.Value(.0004321).Length, 1, "exact intermediate rotation");
             var absolute = s.Copy();
@@ -43,9 +49,9 @@ namespace Bloch
             Near((partial.Final(0) - new SpinRun(edited).Final(0)).Length, 0, "recompute suffix");
             var ramp = new Sequence { Mode = Sampling.Linear, Normalized = false, Initial = new V(.5, 0, 0),
                 Input = Read("0,0,0,0\n.25,0,0,0\n1,0,0," + Numbers.Exact(Math.PI / .75)) };
-            Near(new SpinRun(ramp).Final(0).Y, .5, "linear field area and initial length");
+            Near(new SpinRun(ramp).Final(0).Y, -.5, "linear field area and initial length");
             double elapsed = .5137 - .25;
-            Near(new SpinRun(ramp).Value(.5137).Y, .5 * Math.Sin(Math.PI / 2 * elapsed * elapsed / (.75 * .75)),
+            Near(new SpinRun(ramp).Value(.5137).Y, -.5 * Math.Sin(Math.PI / 2 * elapsed * elapsed / (.75 * .75)),
                 "partial interval uses midpoint of partial linear field");
             var tilted = new Sequence { Mode = Sampling.Linear, Normalized = false,
                 Input = Read("0,6,1,0\n.4,1,9,1\n1,0,0,4") };
@@ -145,6 +151,20 @@ namespace Bloch
                 Check(loaded.Active.Run.Members.SequenceEqual(s.Custom) && loaded.Active.Members == SpinStyle.Tips &&
                     loaded.Layers[1].Run == null, "editable controls and external data roundtrip");
                 Near((loaded.Active.Value(f.Time) - layer.Value(f.Time)).Length, 0, "roundtrip magnetization");
+                stream.Position = 0;
+                var v2 = System.Xml.Linq.XDocument.Load(stream);
+                v2.Root.SetAttributeValue("version", 2);
+                v2.Root.Element("layer").Element("sequence").Attribute("positiveHamiltonian").Remove();
+                stream.SetLength(0);
+                v2.Save(stream);
+                stream.Position = 0;
+                var prior = Project.Load(stream);
+                Near(prior.Active.Value(.0005).Y, -.25, "version 2 preserves weighted evolution");
+                Near(prior.Active.Run.Sequence.Input.At(150).X, 1, "version 2 preserves entered fields");
+                stream.SetLength(0);
+                Project.Save(prior, stream);
+                stream.Position = 0;
+                Near(Project.Load(stream).Active.Value(.0005).Y, -.25, "legacy sign survives resaving");
             }
             s.Custom = new[] { new V() };
             Invalid(() => new SpinRun(s));

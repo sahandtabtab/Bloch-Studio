@@ -21,7 +21,7 @@ namespace Bloch
             f.Validate();
             // Older v1 readers expect a multiplier. New readers use the explicit runtime.
             double legacyRate = f.Duration > 0 ? Numbers.Clamp(f.Duration / f.PlaybackSeconds, .001, 10000) : 1;
-            var root = new XElement("bloch", Attr("version", f.Layers.Any(l => l.Run != null) ? 2 : 1), Attr("time", f.Time), Attr("selected", f.Selected),
+            var root = new XElement("bloch", Attr("version", f.Layers.Any(l => l.Run != null) ? 3 : 1), Attr("time", f.Time), Attr("selected", f.Selected),
                 Attr("speed", legacyRate), Attr("loop", f.Loop), Attr("channel", f.Plots.Count > 0 ? f.Plots[0] : Channel.Z),
                 Attr("plots", string.Join(",", f.Plots)),
                 Attr("dark", f.Dark), Attr("minimal", f.Minimal), Attr("axes", f.Axes), Attr("labels", f.Labels), Attr("equator", f.Equator),
@@ -58,6 +58,7 @@ namespace Bloch
         {
             var s = l.Run.Sequence;
             var element = new XElement("sequence", Attr("normalized", s.Normalized), Attr("linked", s.Linked),
+                Attr("positiveHamiltonian", s.PositiveHamiltonian),
                 Attr("xy", s.XY), Attr("z", s.Z), Attr("offset", s.Detuning), Attr("range", s.Limit), Attr("mode", s.Mode),
                 Attr("mx", s.Initial.X), Attr("my", s.Initial.Y), Attr("mz", s.Initial.Z), Attr("sweep", s.Sweep),
                 Attr("count", s.Count), Attr("gaussian", s.Gaussian), Attr("minGain", s.MinGain), Attr("maxGain", s.MaxGain),
@@ -77,9 +78,10 @@ namespace Bloch
             return data.Map(false, new[] { 0, 1, 2, 3 }, 0);
         }
 
-        static void ReadControls(XElement e, Layer layer)
+        static void ReadControls(XElement e, Layer layer, bool legacy)
         {
             var s = new Sequence {
+                PositiveHamiltonian = legacy || Bool(e, "positiveHamiltonian"),
                 Input = Samples(e.Element("controls")), Normalized = Bool(e, "normalized"), Linked = Bool(e, "linked"),
                 XY = Number(e, "xy"), Z = Number(e, "z"), Detuning = Number(e, "offset"), Limit = Number(e, "range"),
                 Mode = Choice<Sampling>(e, "mode"), Initial = new V(Number(e,"mx"), Number(e,"my"), Number(e,"mz")),
@@ -118,8 +120,8 @@ namespace Bloch
             var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null };
             using (var reader = XmlReader.Create(input, settings)) root = XDocument.Load(reader).Root;
             string version = Get(root, "version");
-            if (root.Name != "bloch" || (version != "1" && version != "2"))
-                throw new InvalidDataException("Expected a version 1 or 2 Bloch Studio project.");
+            if (root.Name != "bloch" || (version != "1" && version != "2" && version != "3"))
+                throw new InvalidDataException("Expected a version 1, 2 or 3 Bloch Studio project.");
 
             var f = new Figure {
                 Time = Number(root, "time"), Selected = Integer(root, "selected"),
@@ -156,7 +158,7 @@ namespace Bloch
                     Arrow = Bool(node, "arrow"), Tip = Bool(node, "tip"), Scale = Number(node, "scale")
                 };
                 var sequence = node.Element("sequence");
-                if (version == "2" && sequence != null) ReadControls(sequence, layer);
+                if (version != "1" && sequence != null) ReadControls(sequence, layer, version == "2");
                 else layer.Data = Samples(node.Element("samples"));
                 f.Layers.Add(layer);
             }
