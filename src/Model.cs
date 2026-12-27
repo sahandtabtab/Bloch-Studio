@@ -157,7 +157,7 @@ namespace Bloch
             if (Layers.Count < 1 || Layers.Count > MaxLayers || Selected < 0 || Selected >= Layers.Count)
                 throw new InvalidDataException("A figure needs 1 to " + MaxLayers + " trajectories and a valid selection.");
             foreach (var layer in Layers) layer.Validate();
-            Numbers.Range(View.Zoom, .05, 8, "Zoom");
+            Numbers.Range(View.Zoom, 1e-18, 8, "Zoom");
             Numbers.Range(View.Pitch, -Math.PI / 2, Math.PI / 2, "Elevation");
             Numbers.Range(View.Yaw, -1e6, 1e6, "Azimuth");
             Numbers.Range(Time, Start, End, "Playhead");

@@ -1,0 +1,229 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using Microsoft.Win32;
+
+namespace Bloch
+{
+    // Only the built-in editor markup is loaded. User files supply plain text and numbers.
+    sealed class Form
+    {
+        readonly Window dialog;
+        readonly StackPanel content;
+        readonly TextBlock error;
+        readonly Button confirm;
+
+        public Form(Window owner, Grid root, string title, string action)
+        {
+            dialog = new Window { Owner = owner, Title = title, WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                SizeToContent = SizeToContent.Height, ResizeMode = ResizeMode.NoResize, Width = 420, ShowInTaskbar = false,
+                MaxHeight = SystemParameters.WorkArea.Height, FontFamily = TextElementFont(root), FontSize = 16,
+                Background = (Brush)root.FindResource("Panel"), Foreground = (Brush)root.FindResource("Ink") };
+            dialog.Resources.MergedDictionaries.Add(root.Resources);
+            var box = new StackPanel { Margin = new Thickness(24, 21, 24, 20) };
+            dialog.Content = new ScrollViewer { Content = box, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+            box.Children.Add(new TextBlock { Text = title, Style = (Style)root.FindResource("Heading") });
+            content = new StackPanel();
+            box.Children.Add(content);
+            error = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = (Brush)root.FindResource("Gold") };
+            box.Children.Add(error);
+            var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right,
+                Margin = new Thickness(0, 14, 0, 0) };
+            buttons.Children.Add(new Button { Content = "Cancel", IsCancel = true, Margin = new Thickness(0, 0, 10, 0) });
+            confirm = new Button { Content = action, Style = (Style)root.FindResource("Primary"), IsDefault = true };
+            buttons.Children.Add(confirm);
+            box.Children.Add(buttons);
+        }
+
+        static FontFamily TextElementFont(Grid root)
+        {
+            return (FontFamily)root.GetValue(System.Windows.Documents.TextElement.FontFamilyProperty);
+        }
+
+        public void Note(string text)
+        {
+            content.Children.Add(new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, FontSize = 15,
+                Foreground = (Brush)dialog.FindResource("Muted"), Margin = new Thickness(0, 0, 0, 10) });
+        }
+
+        public CheckBox Check(string name, bool value)
+        {
+            var check = new CheckBox { Content = name, IsChecked = value, Margin = new Thickness(0, 2, 0, 6) };
+            content.Children.Add(check);
+            return check;
+        }
+
+        public T Row<T>(string caption, T widget) where T : Control
+        {
+            var row = new DockPanel { Margin = new Thickness(0, 3, 0, 7) };
+            row.Children.Add(new TextBlock { Width = 124, Text = caption, VerticalAlignment = VerticalAlignment.Center });
+            row.Children.Add(widget);
+            content.Children.Add(row);
+            return widget;
+        }
+
+        public Button Choice(string caption, string[] options, int index, Action<int> changed)
+        {
+            var button = Row(caption, new Button { Style = (Style)dialog.FindResource("Field") });
+            Ui.SelectText(button, options[index]);
+            button.Click += delegate {
+                Ui.Options(button, options, index, i => {
+                    index = i;
+                    Ui.SelectText(button, options[i]);
+                    changed(i);
+                });
+            };
+            return button;
+        }
+
+        public bool Accept(Action validate)
+        {
+            confirm.Click += delegate {
+                try { validate(); dialog.DialogResult = true; }
+                catch (Exception ex) { error.Text = ex.Message; }
+            };
+            return dialog.ShowDialog() == true;
+        }
+    }
+
+    sealed partial class Editor
+    {
+        void Open()
+        {
+            Stop();
+            var file = new OpenFileDialog { Filter = "Bloch Studio project|*.bloch|CSV trajectory|*.csv", Title = "Open a project or import data" };
+            if (file.ShowDialog(window) == true) OpenFile(file.FileName, false);
+        }
+
+        void Import(bool reload)
+        {
+            Stop();
+            var file = new OpenFileDialog { Filter = "CSV trajectory|*.csv|Text file|*.txt", Title = reload ? "Reload trajectory" : "Import CSV" };
+            if (file.ShowDialog(window) == true) OpenFile(file.FileName, reload);
+        }
+
+        void OpenFile(string path, bool reload)
+        {
+            Stop();
+            if (!reload && string.Equals(Path.GetExtension(path), ".bloch", StringComparison.OrdinalIgnoreCase))
+            {
+                Figure next;
+                using (var stream = File.OpenRead(path)) next = Project.Load(stream);
+                if (!MayClose()) return;
+                Scene = next;
+                fileName = Path.GetFileName(path);
+                dirty = false;
+                undo.Clear();
+                redo.Clear();
+                Refresh();
+                return;
+            }
+            if (!reload && !Scene.Demo && Scene.Layers.Count >= Figure.MaxLayers)
+                throw new InvalidDataException("Remove a trajectory before adding another one.");
+            CsvTable csv;
+            using (var file = File.OpenText(path)) csv = new CsvTable(file);
+            var form = new Form(window, Root, reload ? "Reload trajectory" : "Import trajectory", reload ? "Replace samples" : "Import");
+            form.Note(Path.GetFileName(path) + "  ·  " + csv.Count + " rows, " + csv.First.Length + " columns");
+            var header = form.Check("First row contains column names", csv.Header);
+            int[] cols = (int[])csv.Columns.Clone();
+            string[] options = csv.First.Select((s, i) => (i + 1) + "   " + (s.Length > 19 ? s.Substring(0, 18) + "…" : s)).ToArray();
+            for (int i = 1; i <= 3; ++i)
+            {
+                int c = i;
+                form.Choice("XYZ"[i - 1] + " component", options, cols[i], j => cols[c] = j);
+            }
+            TextBox duration = new TextBox { Text = reload && Scene.Active.Data.Count > 1 ?
+                Numbers.Exact(Scene.Active.End - Scene.Active.Start) : "5", IsEnabled = cols[0] == -1 };
+            form.Choice("Time (s)", new[] { "Use duration" }.Concat(options).ToArray(), cols[0] + 1, i => {
+                cols[0] = i - 1;
+                duration.IsEnabled = i == 0;
+            });
+            form.Row("Duration (s)", duration);
+            form.Note("Without timestamps, duration spaces samples evenly. A single row gives a still figure.");
+            Sampling mode = reload ? Scene.Active.Sampling : Sampling.Hold;
+            form.Choice("Between rows", Modes, (int)mode, i => mode = (Sampling)i);
+            Track data = null;
+            if (form.Accept(() => data = csv.Map(header.IsChecked == true, cols,
+                cols[0] == -1 ? Numbers.Read(duration.Text, "Duration") : 0)))
+                ImportTrack(data, Path.GetFileNameWithoutExtension(path), mode, reload);
+        }
+
+        public void ImportTrack(Track data, string name, Sampling mode, bool reload)
+        {
+            Edit(f => {
+                if (reload)
+                {
+                    f.Active.Data = data;
+                    f.Active.Sampling = mode;
+                }
+                else
+                {
+                    if (f.Demo) f.Layers.Clear();
+                    int index = f.Layers.Count;
+                    var layer = new Layer { Data = data, Name = name.Substring(0, Math.Min(name.Length, 100)),
+                        Color = index % 6, Sampling = mode };
+                    f.Layers.Add(layer);
+                    f.Selected = index;
+                    if (index == 0)
+                    {
+                        f.Time = layer.End;
+                        f.View = Camera.Home;
+                        f.Channel = Channel.Z;
+                    }
+                }
+                f.Demo = false;
+            });
+        }
+
+        void Save()
+        {
+            Stop();
+            var dialog = new SaveFileDialog { Filter = "Portable Bloch Studio project|*.bloch", DefaultExt = ".bloch",
+                OverwritePrompt = true, FileName = fileName == "Untitled" ? "Figure.bloch" : fileName };
+            if (dialog.ShowDialog(window) != true) return;
+            Project.WriteFile(dialog.FileName, stream => Project.Save(Scene, stream));
+            fileName = Path.GetFileName(dialog.FileName);
+            Scene.Demo = false;
+            dirty = false;
+            Refresh();
+        }
+
+        void ExportFigure()
+        {
+            Stop();
+            var form = new Form(window, Root, "Export figure", "Choose file…");
+            form.Note("The square figure uses the current camera and playhead. Editor controls and timeline stay out of the file.");
+            var formats = new[] { "SVG · editable text", "PDF · vector outlines", "PNG · raster image" };
+            int format = 0;
+            var mm = new TextBox { Text = "88" };
+            var pixels = new TextBox { Text = "2048", IsEnabled = false };
+            form.Choice("Format", formats, 0, i => { format = i; mm.IsEnabled = i != 2; pixels.IsEnabled = i == 2; });
+            form.Row("Width (mm)", mm);
+            form.Row("Width (px)", pixels);
+            var transparent = form.Check("Transparent background", false);
+            double size = 0;
+            if (!form.Accept(() => {
+                if (format == 2)
+                {
+                    size = Numbers.Range(Numbers.Read(pixels.Text, "Pixel width"), 64, 6000, "Pixel width");
+                    if (size != (int)size) throw new InvalidDataException("Use a whole pixel count.");
+                }
+                else size = Numbers.Range(Numbers.Read(mm.Text, "Width"), 5, 2000, "Width");
+            })) return;
+            var ext = new[] { "svg", "pdf", "png" }[format];
+            var save = new SaveFileDialog { Filter = ext.ToUpperInvariant() + " figure|*." + ext, DefaultExt = "." + ext,
+                FileName = "Figure." + ext, OverwritePrompt = true };
+            if (save.ShowDialog(window) != true) return;
+            var art = Projection.Compose(Scene, transparent.IsChecked == true);
+            Project.WriteFile(save.FileName, output => {
+                if (format == 0) Export.Svg(art, output, size);
+                else if (format == 1) Export.Pdf(art, output, size);
+                else Export.Png(art, output, (int)size);
+            });
+        }
+    }
+}

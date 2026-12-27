@@ -1,0 +1,231 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Threading;
+
+namespace Bloch
+{
+    sealed partial class Editor
+    {
+        public readonly Grid Root = Ui.Load("Editor.xaml");
+        readonly Window window;
+        public Figure Scene { get; private set; }
+        readonly SphereView sphere = new SphereView();
+        readonly PlotView plot = new PlotView();
+        readonly List<Figure> undo = new List<Figure>(), redo = new List<Figure>();
+        readonly DispatcherTimer timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
+        readonly Stopwatch watch = new Stopwatch();
+        Palette palette;
+        double playStart;
+        bool dirty, presentation, updating;
+        string fileName = "Untitled";
+
+        T Find<T>(string name) where T : class { return (T)Root.FindName(name); }
+        Button Button(string name) { return Find<Button>(name); }
+        TextBlock Text(string name) { return Find<TextBlock>(name); }
+        void Click(string id, Action act)
+        {
+            Button(id).Click += delegate { Try(act); };
+        }
+
+        public Editor(Window window, Figure initial)
+        {
+            this.window = window;
+            Scene = initial;
+            Find<Grid>("Viewport").Children.Add(sphere);
+            Find<Grid>("Plot").Children.Add(plot);
+            sphere.BeginDrag = delegate { Root.Focus(); };
+            sphere.MoveCamera = SetCamera;
+            plot.Scrub = Seek;
+            timer.Tick += (s, e) => {
+                double time = playStart + watch.Elapsed.TotalSeconds * Scene.Speed;
+                if (time >= Scene.End)
+                {
+                    if (!Scene.Loop || Scene.Duration <= 0) { Stop(); time = Scene.End; }
+                    else time = Scene.Start + (time - Scene.Start) % Scene.Duration;
+                }
+                Scene.Seek(time);
+                Frame();
+            };
+            if (window != null)
+            {
+                window.Content = Root;
+                window.PreviewKeyDown += Keys;
+                window.Closing += (s, e) => { Stop(); e.Cancel = !MayClose(); };
+                window.AllowDrop = true;
+                window.Drop += (s, e) => {
+                    var files = e.Data.GetData(DataFormats.FileDrop) as string[];
+                    if (files == null || files.Length != 1) return;
+                    Try(() => OpenFile(files[0], false));
+                };
+            }
+            Root.SizeChanged += delegate {
+                bool small = Root.ActualWidth < 1120;
+                Find<Border>("Left").Width = small ? 208 : 232;
+                Find<Border>("Right").Width = small ? 232 : 254;
+                Find<Border>("Timeline").Height = Root.ActualHeight < 760 ? 153 : 180;
+            };
+            Root.PreviewMouseDown += (s, e) => {
+                var box = Keyboard.FocusedElement as TextBox;
+                if (box != null && !box.IsMouseOver) Root.Focus();
+            };
+            AttachControls();
+            Refresh();
+        }
+
+        void Try(Action action)
+        {
+            try { action(); }
+            catch (Exception e)
+            {
+                if (window == null) throw;
+                Stop();
+                MessageBox.Show(window, e.Message, "Bloch Studio", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+
+        bool MayClose()
+        {
+            if (!dirty) return true;
+            var answer = MessageBox.Show(window, "Save your changes to this figure?", "Bloch Studio",
+                MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+            if (answer == MessageBoxResult.No) return true;
+            if (answer == MessageBoxResult.Yes) Try(Save);
+            return !dirty;
+        }
+
+        public void Edit(Action<Figure> change)
+        {
+            var next = Scene.Copy();
+            change(next);
+            next.Seek(next.Time);
+            next.Validate();
+            Stop();
+            if (undo.Count == 32) undo.RemoveAt(0);
+            undo.Add(Scene);
+            redo.Clear();
+            Scene = next;
+            dirty = true;
+            Refresh();
+        }
+
+        void Restore(List<Figure> source, List<Figure> destination)
+        {
+            if (source.Count == 0) return;
+            Stop();
+            destination.Add(Scene);
+            Scene = source.Last();
+            source.RemoveAt(source.Count - 1);
+            dirty = true;
+            Refresh();
+        }
+
+        void SetCamera(Camera camera)
+        {
+            Scene.View = camera;
+            if (!Scene.Demo) dirty = true;
+            Button("Zoom").Content = ZoomLabel(camera);
+            sphere.InvalidateVisual();
+        }
+
+        static string ZoomLabel(Camera camera)
+        {
+            return (camera.Zoom * 100).ToString(camera.Zoom < .01 ? "G2" : "0", Numbers.Invariant) + "%";
+        }
+
+        void Zoom(double factor)
+        {
+            Camera c = Scene.View;
+            if (factor == 0)
+            {
+                double peak = Scene.Layers.Where(l => l.Visible).Select(l => l.Data.Peak * l.Scale).DefaultIfEmpty(1).Max();
+                c.Zoom = Numbers.Clamp(1 / Math.Max(1, peak), 1e-18, 1);
+            }
+            else c.Zoom = Numbers.Clamp(c.Zoom * factor, 1e-18, 8);
+            SetCamera(c);
+        }
+
+        public void Seek(double time)
+        {
+            Stop();
+            Scene.Seek(time);
+            Frame();
+        }
+
+        void Step(int direction)
+        {
+            var l = Scene.Active;
+            int i = l.Data.Index(l.Local(Scene.Time));
+            double at = l.Data.Time(i) + l.Offset;
+            if (direction < 0 && at >= Scene.Time) i--;
+            if (direction > 0 && at <= Scene.Time) i++;
+            Seek(i < 0 ? Scene.Start : i >= l.Data.Count ? Scene.End : l.Data.Time(i) + l.Offset);
+        }
+
+        void Play()
+        {
+            if (timer.IsEnabled || Scene.Duration <= 0) { Stop(); return; }
+            if (Scene.Time >= Scene.End) Scene.Seek(Scene.Start);
+            playStart = Scene.Time;
+            watch.Restart();
+            timer.Start();
+            Ui.ButtonText(Button("Play"), "Pause");
+        }
+
+        void Stop()
+        {
+            if (!timer.IsEnabled) return;
+            timer.Stop();
+            watch.Stop();
+            Ui.ButtonText(Button("Play"), "Play");
+        }
+
+        void Present()
+        {
+            presentation = !presentation;
+            foreach (string id in new[] { "Left", "Right", "TopBar", "Timeline", "Legend", "ViewBar" })
+                Find<FrameworkElement>(id).Visibility = presentation ? Visibility.Collapsed : Visibility.Visible;
+            sphere.ToolTip = presentation ? null : "Drag to orbit · Scroll to zoom · Double-click to reset";
+            Root.Focus();
+        }
+
+        void Keys(object sender, KeyEventArgs args)
+        {
+            if (Keyboard.FocusedElement is TextBox) return;
+            if (Keyboard.Modifiers == ModifierKeys.Control)
+            {
+                switch (args.Key)
+                {
+                    case Key.I: Try(() => Import(false)); break;
+                    case Key.O: Try(Open); break;
+                    case Key.S: Try(Save); break;
+                    case Key.E: Try(ExportFigure); break;
+                    case Key.Z: Restore(undo, redo); break;
+                    case Key.Y: Restore(redo, undo); break;
+                    default: return;
+                }
+            }
+            else if (Keyboard.Modifiers == ModifierKeys.None)
+            {
+                switch (args.Key)
+                {
+                    case Key.Left: Step(-1); break;
+                    case Key.Right: Step(1); break;
+                    case Key.Home: Seek(Scene.Start); break;
+                    case Key.End: Seek(Scene.End); break;
+                    case Key.Space: if (!args.IsRepeat) Play(); break;
+                    case Key.F: if (!args.IsRepeat) Present(); break;
+                    case Key.Escape: if (presentation) Present(); break;
+                    default: return;
+                }
+            }
+            else return;
+            args.Handled = true;
+        }
+    }
+}

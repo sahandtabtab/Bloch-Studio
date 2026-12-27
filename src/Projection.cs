@@ -147,11 +147,12 @@ namespace Bloch
                 lens.Section(Z, X, .28);
             }
             if (f.Equator) lens.Section(X, Y, .66);
-            if (f.Axes)
+            if (f.Axes && lens.radius > 1)
             {
-                lens.Axis(Z, "|0⟩", f.Labels);
-                lens.Axis(X, "x", f.Labels);
-                lens.Axis(Y, "y", f.Labels);
+                bool labels = f.Labels && lens.radius > 30;
+                lens.Axis(Z, "|0⟩", labels);
+                lens.Axis(X, "x", labels);
+                lens.Axis(Y, "y", labels);
             }
             foreach (var l in f.Layers.Where(l => l.Visible)) lens.Trace(l, f.Time);
             foreach (var l in f.Layers.Where(l => l.Visible)) lens.Marker(l, f.Time, f.Projection);

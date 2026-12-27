@@ -51,11 +51,13 @@ try {
         & "$out\Checks.exe" $CheckCsv
         if ($LASTEXITCODE) { throw 'Checks failed' }
     }
-    if (Test-Path -LiteralPath 'src\App.cs') {
-        & $compiler @flags /target:winexe /out:out\BlochStudio.exe @sources
-        if ($LASTEXITCODE) { throw 'Build failed. Close any running copy in out and try again.' }
-        Write-Host "Built $out\BlochStudio.exe"
-    }
+    & $compiler @flags /target:exe /out:out\Icon.exe tools\Icon.cs
+    if ($LASTEXITCODE) { throw 'Icon compilation failed' }
+    & "$out\Icon.exe"
+    if ($LASTEXITCODE) { throw 'Icon generation failed' }
+    & $compiler @flags /target:winexe /win32icon:out\Studio.ico /out:out\BlochStudio.exe @sources
+    if ($LASTEXITCODE) { throw 'Build failed. Close any running copy in out and try again.' }
+    Write-Host "Built $out\BlochStudio.exe"
 }
 finally {
     Pop-Location

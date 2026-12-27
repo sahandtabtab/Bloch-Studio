@@ -1,0 +1,287 @@
+using System;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Shapes;
+
+namespace Bloch
+{
+    sealed partial class Editor
+    {
+        static readonly string[] Trails = { "To playhead", "Full path", "Last 20% of duration", "Off" };
+        static readonly string[] Modes = { "Hold samples", "Linear XYZ" };
+        static readonly string[] Channels = { "Z", "X", "Y", "|M|", "Separation", "Angle" };
+        static readonly string[] ChannelMenu = { "Z component", "X component", "Y component", "Magnitude", "Vector separation", "Angular deviation" };
+        static readonly double[] Weights = { .5, .75, 1, 1.25, 1.5, 2, 3 };
+        static readonly double[] Speeds = { .01, .1, .25, .5, 1, 2, 4, 10, 100 };
+        static readonly string[] ColorNames = { "Blue", "Amber", "Violet", "Teal", "Rose", "Slate" };
+        readonly TextBlock[] values = new TextBlock[4];
+
+        void Toggle(string id, Action<Figure, bool> change)
+        {
+            var box = Find<CheckBox>(id);
+            box.Click += delegate { bool value = box.IsChecked == true; Edit(f => change(f, value)); };
+        }
+
+        void Field(string id, Action<Layer, string> update)
+        {
+            var box = Find<TextBox>(id);
+            string original = "";
+            box.GotKeyboardFocus += delegate { original = box.Text; box.SelectAll(); };
+            box.KeyDown += (s, e) => {
+                if (e.Key == Key.Escape) box.Text = original;
+                if (e.Key == Key.Enter || e.Key == Key.Escape) { Root.Focus(); e.Handled = true; }
+            };
+            box.LostKeyboardFocus += delegate {
+                if (updating || box.Text == original) return;
+                var text = box.Text.Trim();
+                box.Text = original;
+                Try(() => Edit(f => update(f.Active, text)));
+            };
+        }
+
+        static string Times(double n) { return Numbers.Short(n) + "×"; }
+
+        void AttachControls()
+        {
+            foreach (var key in new[] { "Undo", "Redo", "Plus", "Minus", "Focus", "Play", "Prev", "Next", "Loop", "Duplicate", "Remove" })
+                Ui.ButtonText(Button(key), key);
+            foreach (var key in new[] { "Open", "Save", "Export", "Home", "Reload" }) Ui.ButtonText(Button(key), key, key);
+            Ui.ButtonText(Button("Import"), "Plus", "Import");
+            Click("Open", Open);
+            Click("Import", () => Import(false));
+            Click("Reload", () => Import(true));
+            Click("Save", Save);
+            Click("Export", ExportFigure);
+            Click("Theme", () => Edit(f => f.Dark = !f.Dark));
+            Click("Undo", () => Restore(undo, redo));
+            Click("Redo", () => Restore(redo, undo));
+            Click("Home", () => SetCamera(Camera.Home));
+            Click("Top", () => SetCamera(new Camera(0, Math.PI / 2, Scene.View.Zoom)));
+            Click("Side", () => SetCamera(new Camera(Math.PI / 2, 0, Scene.View.Zoom)));
+            Click("Plus", () => Zoom(1.15));
+            Click("Minus", () => Zoom(1 / 1.15));
+            Click("Zoom", () => Zoom(0));
+            Click("Focus", Present);
+            Click("Play", Play);
+            Click("Next", () => Step(1));
+            Click("Prev", () => Step(-1));
+            Click("Duplicate", () => Edit(f => {
+                var copy = f.Active.Copy();
+                copy.Name = copy.Name.Substring(0, Math.Min(95, copy.Name.Length)) + " copy";
+                copy.Color = (copy.Color + 1) % 6;
+                f.Layers.Add(copy);
+                f.Selected = f.Layers.Count - 1;
+            }));
+            Click("Remove", () => Edit(f => {
+                f.Layers.RemoveAt(f.Selected);
+                f.Selected = Math.Min(f.Selected, f.Layers.Count - 1);
+            }));
+            Click("Loop", () => {
+                Scene.Loop = !Scene.Loop;
+                Button("Loop").Foreground = Palette.Brush(Scene.Loop ? palette.Accent : palette.Muted);
+                Button("Loop").Background = Palette.Brush(Scene.Loop ? palette.Hover : palette.Panel);
+            });
+            Click("Speed", () => Ui.Options(Button("Speed"), Speeds.Select(Times).ToArray(), Array.IndexOf(Speeds, Scene.Speed), i => {
+                bool running = timer.IsEnabled;
+                Stop();
+                Scene.Speed = Speeds[i];
+                Ui.SelectText(Button("Speed"), Times(Scene.Speed));
+                if (running) Play();
+            }));
+            Click("Channel", () => Ui.Options(Button("Channel"), ChannelMenu, (int)Scene.Channel, i => {
+                Scene.Channel = (Channel)i;
+                Refresh();
+            }));
+            Click("Trail", () => Ui.Options(Button("Trail"), Trails, (int)Scene.Active.Trail,
+                i => Edit(f => f.Active.Trail = (Trail)i)));
+            Click("Width", () => Ui.Options(Button("Width"), Weights.Select(Times).ToArray(), Array.IndexOf(Weights, Scene.Active.Width),
+                i => Edit(f => f.Active.Width = Weights[i])));
+            Click("Sampling", () => Ui.Options(Button("Sampling"), Modes, (int)Scene.Active.Sampling,
+                i => Edit(f => f.Active.Sampling = (Sampling)i)));
+
+            Toggle("Axes", (f, yes) => f.Axes = yes);
+            Toggle("Labels", (f, yes) => f.Labels = yes);
+            Toggle("Equator", (f, yes) => f.Equator = yes);
+            Toggle("GridLines", (f, yes) => f.Grid = yes);
+            Toggle("Projection", (f, yes) => f.Projection = yes);
+            Toggle("Arrow", (f, yes) => f.Active.Arrow = yes);
+            Toggle("Tip", (f, yes) => f.Active.Tip = yes);
+            Field("Name", (l, text) => l.Name = text);
+            Field("Scale", (l, text) => l.Scale = Numbers.Read(text, "Scale"));
+            Field("Offset", (l, text) => l.Offset = Numbers.Read(text, "Offset"));
+
+            for (int i = 0; i < values.Length; i++)
+            {
+                var row = new DockPanel { Margin = new Thickness(0, 2, 0, 2) };
+                string[] names = { "X", "Y", "Z", "|M|" };
+                var label = new TextBlock { Text = names[i], FontStyle = FontStyles.Italic };
+                row.Children.Add(label);
+                values[i] = new TextBlock { HorizontalAlignment = HorizontalAlignment.Right, FontFamily = new FontFamily("Cambria") };
+                row.Children.Add(values[i]);
+                Find<StackPanel>("Readouts").Children.Add(row);
+            }
+        }
+
+        void Refresh()
+        {
+            updating = true;
+            palette = new Palette(Scene.Dark);
+            Ui.Apply(Root, palette);
+            var l = Scene.Active;
+            Text("Title").Text = Scene.Demo ? "Trajectory comparison" : fileName;
+            Button("Undo").IsEnabled = undo.Count > 0;
+            Button("Redo").IsEnabled = redo.Count > 0;
+            Button("Remove").IsEnabled = Scene.Layers.Count > 1;
+            Button("Import").IsEnabled = Scene.Demo || Scene.Layers.Count < Figure.MaxLayers;
+            Button("Duplicate").IsEnabled = Scene.Layers.Count < Figure.MaxLayers;
+            Button("Play").IsEnabled = Button("Prev").IsEnabled = Button("Next").IsEnabled = Scene.Duration > 0;
+            Ui.ButtonText(Button("Theme"), Scene.Dark ? "Sun" : "Moon", Scene.Dark ? "Light" : "Dark");
+            Button("Loop").Foreground = Palette.Brush(Scene.Loop ? palette.Accent : palette.Muted);
+            Button("Loop").Background = Palette.Brush(Scene.Loop ? palette.Hover : palette.Panel);
+            Ui.SelectText(Button("Trail"), Trails[(int)l.Trail]);
+            Ui.SelectText(Button("Width"), Times(l.Width));
+            Ui.SelectText(Button("Sampling"), Modes[(int)l.Sampling]);
+            Ui.SelectText(Button("Speed"), Times(Scene.Speed));
+            Ui.SelectText(Button("Channel"), Channels[(int)Scene.Channel]);
+            Find<TextBox>("Name").Text = l.Name;
+            Find<TextBox>("Scale").Text = Numbers.Exact(l.Scale);
+            Find<TextBox>("Offset").Text = Numbers.Exact(l.Offset);
+            Find<CheckBox>("Axes").IsChecked = Scene.Axes;
+            Find<CheckBox>("Labels").IsEnabled = Scene.Axes;
+            Find<CheckBox>("Labels").IsChecked = Scene.Labels;
+            Find<CheckBox>("Equator").IsChecked = Scene.Equator;
+            Find<CheckBox>("GridLines").IsChecked = Scene.Grid;
+            Find<CheckBox>("Projection").IsChecked = Scene.Projection;
+            Find<CheckBox>("Arrow").IsChecked = l.Arrow;
+            Find<CheckBox>("Tip").IsChecked = l.Tip;
+            Find<Border>("DemoNote").Visibility = Scene.Demo ? Visibility.Visible : Visibility.Collapsed;
+            Button("Zoom").Content = ZoomLabel(Scene.View);
+            LayerList();
+            Appearance();
+            Text("ReadName").Text = l.Name;
+            Text("ReadName").Foreground = Palette.Brush(palette.Colors[l.Color]);
+            sphere.Figure = plot.Figure = Scene;
+            plot.Refresh();
+            Frame();
+            updating = false;
+        }
+
+        void Frame()
+        {
+            var l = Scene.Active;
+            var v = l.Value(Scene.Time);
+            double[] components = { v.X, v.Y, v.Z, v.Length };
+            for (int i = 0; i < values.Length; i++)
+                values[i].Text = Math.Abs(components[i]) < 1e-14 ? "0.0000" : components[i].ToString("0.0000", Numbers.Invariant);
+            double local = l.Local(Scene.Time);
+            int at = l.Data.Index(local);
+            bool exact = l.Data.Time(at) + l.Offset == Scene.Time;
+            Text("Index").Text = exact ? "Sample " + (at + 1) + " of " + l.Data.Count :
+                l.Sampling == Sampling.Linear && Scene.Time > l.Start && Scene.Time < l.End ? "Interpolated · XYZ" :
+                "Holding sample " + (at + 1) + " of " + l.Data.Count;
+            string time = Scene.Duration < .1 || Scene.Duration > 1000 ? Numbers.Short(Scene.Time) :
+                Scene.Time.ToString("0.00", Numbers.Invariant);
+            Text("Time").Text = time + " / " + Numbers.Short(Scene.End) + " s";
+            if (Scene.Channel >= Channel.Separation)
+            {
+                var pair = Scene.Layers.Where(x => x.Visible).Take(2).ToArray();
+                if (pair.Length == 2)
+                {
+                    double value = Figure.Measure(Scene.Channel, pair[0].Value(Scene.Time), pair[1].Value(Scene.Time));
+                    Text("Index").Text += "\n" + Channels[(int)Scene.Channel] + "  " +
+                        (double.IsNaN(value) ? "undefined" : Numbers.Short(value) + (Scene.Channel == Channel.Angle ? "°" : ""));
+                    Button("Channel").ToolTip = pair[0].Name + " and " + pair[1].Name;
+                }
+            }
+            else Button("Channel").ToolTip = "Choose a component or compare two trajectories";
+            sphere.InvalidateVisual();
+            plot.InvalidateVisual();
+        }
+
+        void LayerList()
+        {
+            var list = Find<StackPanel>("LayerList");
+            var legend = Find<Panel>("Legend");
+            list.Children.Clear();
+            legend.Children.Clear();
+            foreach (var layer in Scene.Layers)
+            {
+                var color = Palette.Brush(palette.Colors[layer.Color]);
+                bool selected = Scene.Active == layer;
+                var row = new DockPanel { Margin = new Thickness(0, 2, 0, 2) };
+                var eye = new Button { Padding = new Thickness(7, 4, 7, 4), ToolTip = layer.Visible ? "Hide" : "Show",
+                    Foreground = Palette.Brush(layer.Visible ? palette.Ink : palette.Muted) };
+                Ui.ButtonText(eye, layer.Visible ? "Visible" : "Hidden");
+                int index = Scene.Layers.IndexOf(layer);
+                eye.Click += delegate { Edit(f => f.Layers[index].Visible = !layer.Visible); };
+                DockPanel.SetDock(eye, Dock.Right);
+                row.Children.Add(eye);
+                var names = new StackPanel { Opacity = layer.Visible ? 1 : .55 };
+                names.Children.Add(new TextBlock { Text = layer.Name, Foreground = color,
+                    FontWeight = FontWeights.Bold, TextTrimming = TextTrimming.CharacterEllipsis });
+                names.Children.Add(new TextBlock { Text = layer.Data.Count + (layer.Data.Count == 1 ? " sample" : " samples"),
+                    FontSize = 14, Foreground = Palette.Brush(palette.Muted), Margin = new Thickness(0, 2, 0, 0) });
+                var select = new Button { Content = names, HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                    Padding = new Thickness(10, 6, 2, 6), ToolTip = layer.Name };
+                select.Click += delegate { Scene.Selected = index; Refresh(); };
+                row.Children.Add(select);
+                var box = new Border { Child = row, CornerRadius = new CornerRadius(5), Margin = new Thickness(0, 1, 0, 1) };
+                if (selected) box.Background = Palette.Brush(palette.Hover);
+                list.Children.Add(box);
+                if (!layer.Visible) continue;
+                var sample = new StackPanel { Orientation = Orientation.Horizontal };
+                var symbol = new Grid { Width = 26, Height = 14, VerticalAlignment = VerticalAlignment.Center };
+                if (layer.Stroke == Stroke.Points)
+                {
+                    foreach (int x in new[] { 0, 10, 20 })
+                        symbol.Children.Add(new Ellipse { Fill = color, Width = 5.5, Height = 5.5,
+                            HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(x, 0, 0, 0) });
+                }
+                else
+                {
+                    var line = new Line { Stroke = color, StrokeThickness = 2.4, X2 = 26, Y1 = 7, Y2 = 7 };
+                    if (layer.Stroke == Stroke.Dashed) line.StrokeDashArray = new DoubleCollection { 3, 2 };
+                    symbol.Children.Add(line);
+                }
+                sample.Children.Add(symbol);
+                sample.Children.Add(new TextBlock { Text = layer.Name, MaxWidth = 125, TextTrimming = TextTrimming.CharacterEllipsis,
+                    FontSize = 15, Margin = new Thickness(8, 0, 0, 0) });
+                var legendButton = new Button { Content = sample, Padding = new Thickness(10, 3, 10, 3), ToolTip = layer.Name };
+                legendButton.Click += delegate { Scene.Selected = index; Refresh(); };
+                legend.Children.Add(legendButton);
+            }
+        }
+
+        void Appearance()
+        {
+            var colors = Find<Panel>("Colors");
+            colors.Children.Clear();
+            for (int i = 0; i < palette.Colors.Length; i++)
+            {
+                int choice = i;
+                var dot = new Grid { Width = 26, Height = 26 };
+                var fill = Palette.Brush(palette.Colors[i]);
+                dot.Children.Add(new Ellipse { Width = 18, Height = 18, Fill = fill });
+                if (Scene.Active.Color == i) dot.Children.Add(new Ellipse { Stroke = fill, StrokeThickness = 1.4 });
+                var button = new Button { Content = dot, ToolTip = ColorNames[i], Padding = new Thickness(0) };
+                button.Click += delegate { Edit(f => f.Active.Color = choice); };
+                colors.Children.Add(button);
+            }
+            var strokes = Find<Panel>("Strokes");
+            strokes.Children.Clear();
+            foreach (Stroke type in Enum.GetValues(typeof(Stroke)))
+            {
+                bool active = type == Scene.Active.Stroke;
+                var button = new Button { Content = type.ToString(), FontSize = 15, Padding = new Thickness(0, 5, 0, 5),
+                    Margin = new Thickness(1, 0, 1, 0), BorderBrush = Palette.Brush(active ? palette.Accent : palette.Rule),
+                    Background = Palette.Brush(active ? palette.Hover : palette.Panel),
+                    Foreground = Palette.Brush(active ? palette.Accent : palette.Ink) };
+                button.Click += delegate { Edit(f => f.Active.Stroke = type); };
+                strokes.Children.Add(button);
+            }
+        }
+    }
+}
