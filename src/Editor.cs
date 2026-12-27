@@ -170,6 +170,7 @@ namespace Bloch
             int rows = Scene.Plots.Count;
             double target = rows == 0 ? 86 : rows == 1 ? (height < 760 ? 153 : 180) :
                 Math.Min(90 + rows * (height < 760 ? 62 : 82), Math.Max(90 + rows * 35, height * .44));
+            if (rows > 8) target = Math.Min(target, height - 220);
             Find<Border>("Timeline").Height = ShowWaves ? Math.Min(340, Math.Max(226, height * .375)) : target;
         }
 

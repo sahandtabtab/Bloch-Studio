@@ -79,7 +79,8 @@ namespace Bloch
             var page = new ExportPage(scene, transparent, includePlots);
             if (plan.Format == MovieFormat.Gif)
             {
-                var stream = new GifStream(output, pixels, page.PixelHeight(pixels), scene.Loop, new Palette(scene));
+                bool ensemble = scene.Layers.Exists(l => l.Visible && l.Run != null && l.Run.Members.Length > 1);
+                var stream = new GifStream(output, pixels, page.PixelHeight(pixels), scene.Loop, new Palette(scene), ensemble);
                 for (int i = 0; i < Count; i++)
                 {
                     Sample(i);
@@ -120,13 +121,16 @@ namespace Bloch
         readonly int[] pixels;
         readonly byte[] indices;
 
-        public GifStream(Stream output, int width, int height, bool loop, Palette inks)
+        public GifStream(Stream output, int width, int height, bool loop, Palette inks, bool ensemble)
         {
             // Preserve exact flat backgrounds and use the same shades across all frames.
             // Quantizing each frame independently makes stationary paper and axes shimmer.
             var colors = new List<Color> { Palette.Rgb(inks.Paper), Palette.Rgb(inks.Shell) };
+            int shades = ensemble ? 26 : 32;
             foreach (string color in inks.Colors)
-                for (int i = 1; i <= 32; ++i) colors.Add(Palette.Rgb(inks.Tone(color, i / 32.0)));
+                for (int i = 1; i <= shades; ++i) colors.Add(Palette.Rgb(inks.Tone(color, (double)i / shades)));
+            if (ensemble)
+                for (int i = 0; i <= 32; ++i) colors.Add(Palette.Rgb(inks.Ramp(i / 32.0)));
             for (int i = 1; i <= 62; ++i) colors.Add(Palette.Rgb(inks.Tone(inks.Ink, i / 62.0)));
             palette = new BitmapPalette(colors);
             pixels = new int[width * height];

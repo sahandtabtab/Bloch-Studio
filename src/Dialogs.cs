@@ -215,11 +215,20 @@ namespace Bloch
             var dimensions = new TextBlock { FontSize = 15, Margin = new Thickness(0, 4, 0, 4) };
             CheckBox include = null;
             CheckBox transparent = null;
+            CheckBox controls = null;
+            var chosen = snapshot.Plots.ToArray();
+            Action updatePlots = () => {
+                snapshot.Plots.Clear();
+                if (include != null && include.IsChecked == true) snapshot.Plots.AddRange(chosen);
+                if (controls != null && controls.IsChecked == true)
+                    foreach (var c in Channels.Fields) if (!snapshot.Plots.Contains(c)) snapshot.Plots.Add(c);
+            };
             Action describe = () => {
                 if (include == null) return;
+                updatePlots();
                 double w;
                 bool raster = format >= 2;
-                int rows = include.IsChecked == true ? snapshot.Plots.Count : 0;
+                int rows = snapshot.Plots.Count;
                 dimensions.Text = "";
                 if (double.TryParse(raster ? pixels.Text : mm.Text, System.Globalization.NumberStyles.Float,
                     Numbers.Invariant, out w) && w > 0 && w <= 6000)
@@ -267,6 +276,11 @@ namespace Bloch
                 "Include visible plots (" + snapshot.Plots.Count + ")", false);
             include.IsEnabled = snapshot.Plots.Count > 0;
             include.Click += delegate { describe(); };
+            if (snapshot.Layers.Any(l => l.Visible && l.Run != null))
+            {
+                controls = form.Check("Include all three controls (rad/s)", false);
+                controls.Click += delegate { describe(); };
+            }
             transparent = form.Check("Transparent background", false);
             form.Add(interpolate);
             form.Add(dimensions);
@@ -275,7 +289,10 @@ namespace Bloch
             double size = 0;
             Animation animation = null;
             if (!form.Accept(() => {
-                if (include.IsChecked == true && snapshot.Plots.Any(c => c.IsComparison())
+                updatePlots();
+                if (snapshot.Plots.Any(c => c.IsField()) && !snapshot.Layers.Any(l => l.Visible && l.Run != null))
+                    throw new InvalidDataException("Show a simulated trajectory to export its controls.");
+                if (snapshot.Plots.Any(c => c.IsComparison())
                     && snapshot.Layers.Count(l => l.Visible) < 2)
                     throw new InvalidDataException("Show two trajectories to export comparison plots.");
                 if (format >= 2)
@@ -284,7 +301,7 @@ namespace Bloch
                     if (size != (int)size) throw new InvalidDataException("Use a whole pixel count.");
                     if (format >= 3)
                         animation = new Animation(snapshot, (int)size, timing(), transparent.IsChecked == true,
-                            include.IsChecked == true, interpolate.IsChecked == true);
+                            snapshot.Plots.Count > 0, interpolate.IsChecked == true);
                 }
                 else size = Numbers.Range(Numbers.Read(mm.Text, "Width"), 5, 2000, "Width");
             })) return;
@@ -293,7 +310,7 @@ namespace Bloch
                 FileName = "Figure." + ext, OverwritePrompt = true };
             if (save.ShowDialog(window) != true) return;
             if (animation != null) { RenderAnimation(animation, save.FileName); return; }
-            var art = new ExportPage(snapshot, transparent.IsChecked == true, include.IsChecked == true);
+            var art = new ExportPage(snapshot, transparent.IsChecked == true, snapshot.Plots.Count > 0);
             Project.WriteFile(save.FileName, output => {
                 if (format == 0) Export.Svg(art, output, size);
                 else if (format == 1) Export.Pdf(art, output, size);

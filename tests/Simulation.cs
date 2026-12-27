@@ -7,6 +7,22 @@ namespace Bloch
 {
     static partial class Tests
     {
+        static Track ReadControls(string csv)
+        {
+            var table = new CsvTable(new StringReader(csv), true);
+            return table.Map(table.Header, table.Columns, 1);
+        }
+
+        static Figure EchoFigure()
+        {
+            var f = new Figure { Time = .00032, RunSeconds = 5 };
+            var l = new Layer { Name = "Spin echo" };
+            l.SetRun(new SpinRun(Sequence.Example(3)));
+            f.Layers.Add(l);
+            f.Plots.AddRange(new[] { Channel.Bx, Channel.X });
+            return f;
+        }
+
         static void SimulationChecks()
         {
             var s = Sequence.Example(1);
@@ -31,6 +47,12 @@ namespace Bloch
             double elapsed = .5137 - .25;
             Near(new SpinRun(ramp).Value(.5137).Y, .5 * Math.Sin(Math.PI / 2 * elapsed * elapsed / (.75 * .75)),
                 "partial interval uses midpoint of partial linear field");
+            var tilted = new Sequence { Mode = Sampling.Linear, Normalized = false,
+                Input = Read("0,6,1,0\n.4,1,9,1\n1,0,0,4") };
+            var reference = tilted.Initial;
+            for (int i = 0; i < 30000; i++)
+                reference = SpinRun.Rotate(reference, tilted.Input.Sample((i+.5) / 30000, Sampling.Linear), 1.0 / 30000);
+            Check((new SpinRun(tilted).Final(0) - reference).Length < .00025, "convergence of noncommuting ramps");
             var draw = new WaveStroke(ramp.Input, 1, PenTool.Line, 0, -1);
             draw.Move(2, 1);
             Near(draw.At(1).Y, -.5, "line on an irregular grid");
@@ -46,9 +68,30 @@ namespace Bloch
             Check(WaveStroke.Resize(s, .0003, 33, true).Count == 33, "resample");
             Near(WaveStroke.Process(s.Input, 0, true).At(100).X, .75, "smooth selected row");
             Near(Editor.ParseRate("2*pi*1000","rate"), s.XY, "rate input");
-            var inputs = Read(Editor.DataCsv(r, 0));
+            var inputs = ReadControls(Editor.DataCsv(r, 0));
             Near(inputs.At(150).X, 1, "normalized control CSV");
-            Near(Read(Editor.DataCsv(r, 1)).At(150).X, s.XY, "absolute control CSV");
+            Near(ReadControls(Editor.DataCsv(r, 1)).At(150).X, s.XY, "absolute control CSV");
+            Near(ReadControls("bz,t,bx,by\n2,0,3,4\n5,1,6,7").At(0).Z, 2, "reordered controls");
+            var echo = EchoFigure();
+            Project.WriteFile(Path.GetFullPath("out/Spin-echo.bloch"), stream => Project.Save(echo,stream));
+            var pulsePlot = new PlotLayout(echo, 553, 220);
+            var control = pulsePlot.Chart.Marks.First(m => m.Weight == 1.8);
+            Check(control.Points.Length == 801 && control.Points[379].Y == 50 && control.Points[380].Y == 10,
+                "field plot preserves pulse edges");
+            Check(pulsePlot.Cursor(.0005, false).Marks.Any(m => m.Radius > 3 && Math.Abs(m.Points[0].Y - 10) < 1e-8),
+                "field cursor at pulse plateau");
+            var page = new ExportPage(echo, false, true);
+            Project.WriteFile(Path.GetFullPath("out/echo.svg"), x => Export.Svg(page, x, 88));
+            Project.WriteFile(Path.GetFullPath("out/echo.pdf"), x => Export.Pdf(page, x, 88));
+            Project.WriteFile(Path.GetFullPath("out/echo-figure.png"), x => Export.Png(page, x, 640));
+            Project.WriteFile(Path.GetFullPath("out/echo.gif"), x =>
+                new Animation(echo, 400, new FramePlan(MovieFormat.Gif, 2, 10), false, true).Write(x, i => { }));
+            using (var saved = File.OpenRead("out/Spin-echo.bloch"))
+            {
+                var restored = Project.Load(saved);
+                Check(restored.Plots.SequenceEqual(echo.Plots) && restored.Active.Run.Members.Length == 41,
+                    "reopen editable ensemble and control plots");
+            }
             Near(Read(Editor.DataCsv(r, 2)).At(r.Mean.Count-1).Z, -1, "magnetization CSV");
             var ensemble = Sequence.Example(3);
             var refocused = new SpinRun(ensemble);

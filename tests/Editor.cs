@@ -132,6 +132,10 @@ namespace Bloch
             Capture(root, 1400, 880, "simulation");
             editor.Edit(f => { f.Active.SetRun(new SpinRun(Sequence.Example(3))); f.Seek(.00038); });
             Capture(root, 1400, 880, "echo");
+            editor.Edit(f => { f.Plots.AddRange(new[] { Channel.Bx, Channel.X }); f.Seek(.00026); });
+            click("Simulate");
+            Capture(root, 1400, 880, "echo-plots");
+            click("Simulate");
             editor.Edit(f => f.Theme = 3);
             Capture(root, 980, 620, "small-simulation");
             click("Simulate");

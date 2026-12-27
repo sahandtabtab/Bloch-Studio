@@ -66,8 +66,8 @@ namespace Bloch
         public void ConvertUnits(bool normalized)
         {
             if (Normalized == normalized) return;
-            if (normalized && (XY == 0 || (!Linked && Z == 0)))
-                throw new InvalidDataException("Set nonzero calibration factors before converting to normalized controls.");
+            if (normalized && XY == 0) XY = 1;
+            if (normalized && Z == 0) Z = 1;
             double a = normalized ? 1 / XY : XY;
             double b = Linked ? a : normalized ? 1 / Z : Z;
             Input = Transform(Input, v => new V(v.X * a, v.Y * a, v.Z * b));
@@ -113,6 +113,8 @@ namespace Bloch
             Numbers.Range(MaxGain, MinGain, 1e6, "Maximum RF gain");
             Numbers.Range(MinOffset, -1e12, 1e12, "Minimum offset");
             Numbers.Range(MaxOffset, MinOffset, 1e12, "Maximum offset");
+            if ((Sweep != Sweep.Detuning && MinGain == MaxGain) || (Sweep != Sweep.Rabi && MinOffset == MaxOffset))
+                throw new InvalidDataException("The sweep endpoints must be different.");
             int nx = Sweep == Sweep.Detuning ? 1 : Count, ny = Sweep == Sweep.Rabi ? 1 : Count;
             var members = new V[nx * ny];
             for (int y = 0; y < ny; ++y)
@@ -193,7 +195,7 @@ namespace Bloch
             var steps = new List<V>();
             var left = new List<V>();
             int limit = Math.Min(Track.Limit, 1600000 / Members.Length);
-            double gain = Math.Max(1, Members.Max(m => m.X));
+            double gain = Members.Max(m => m.X);
             double detune = Members.Max(m => Math.Abs(m.Y));
             for (int i = 1; i < control.Count; ++i)
             {
@@ -201,10 +203,11 @@ namespace Bloch
                 V a = Sequence.Calibrate(control.At(i - 1));
                 V b = Sequence.Mode == Sampling.Linear ? Sequence.Calibrate(control.At(i)) : a;
                 double start = control.Time(i - 1), end = control.Time(i), dt = end - start;
-                double rate = Math.Max(a.Length, b.Length) * gain + detune;
+                V bound = new V(gain, 0, 0);
+                double rate = Math.Max(Field(a, bound).Length, Field(b, bound).Length) + detune;
                 // Midpoint rotations for ramps. Bound the angle per step as well
                 // as the integrated change in field over one subinterval.
-                double count = Math.Max(rate * dt / .05, Math.Sqrt((b - a).Length * gain * dt / .001));
+                double count = Math.Max(rate * dt / .05, Math.Sqrt(Field(b - a, bound).Length * dt / .001));
                 count = Math.Max(count, 200 * dt / Sequence.Duration);
                 if (!(count <= limit - times.Count))
                     throw new InvalidDataException("This run needs too many spin samples. Reduce the field, duration, samples or ensemble size.");

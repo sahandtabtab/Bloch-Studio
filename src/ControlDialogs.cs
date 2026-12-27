@@ -26,7 +26,7 @@ namespace Bloch
             var open = new OpenFileDialog { Title = "Import controls", Filter = "Control sequence|*.csv;*.txt" };
             if (open.ShowDialog(window) != true) return;
             CsvTable table;
-            using (var reader = File.OpenText(open.FileName)) table = new CsvTable(reader);
+            using (var reader = File.OpenText(open.FileName)) table = new CsvTable(reader, true);
             var form = new Form(window, Root, "Import controls", "Apply");
             form.Note("Replace the three waveforms on this layer. The first and last times bound the sequence. With Hold field, each value applies until the next row.");
             var header = form.Check("First row has column names", table.Header);
@@ -111,8 +111,14 @@ namespace Bloch
             var form = new Form(window, Root, "Spin ensemble", "Apply");
             form.Note("Each spin starts at the same magnetization. RF gain multiplies X and Y. The offset adds to the Z field in rad/s.");
             Action update = null;
-            form.Choice("Vary", Sweeps, (int)s.Sweep, i => { s.Sweep = (Sweep)i; update(); });
-            var count = form.Row("Per axis", new TextBox { Text = s.Count.ToString() });
+            var count = new TextBox { Text = s.Count.ToString() };
+            form.Choice("Vary", Sweeps, (int)s.Sweep, i => {
+                s.Sweep = (Sweep)i;
+                int n;
+                if (s.Sweep == Sweep.Grid && int.TryParse(count.Text, out n) && n > 32) count.Text = "15";
+                update();
+            });
+            form.Row("Per axis", count);
             var weight = form.Choice("Weights", new[] { "Uniform", "Gaussian (±3σ)" }, s.Gaussian ? 1 : 0, i => s.Gaussian = i == 1);
             Func<string, double, TextBox> number = (label, x) => form.Row(label, new TextBox { Text = Numbers.Exact(x) });
             var g0 = number("Min gain", s.MinGain);
@@ -138,13 +144,15 @@ namespace Bloch
                 ((Panel)g0.Parent).Visibility = ((Panel)g1.Parent).Visibility = Shown(grid || s.Sweep == Sweep.Rabi);
                 ((Panel)z0.Parent).Visibility = ((Panel)z1.Parent).Visibility = Shown(grid || s.Sweep == Sweep.Detuning);
                 load.Visibility = Shown(s.Sweep == Sweep.Custom);
-                int n;
-                if (grid && int.TryParse(count.Text, out n) && n > 32) count.Text = "15";
-                note.Text = grid ? "A 15 × 15 grid simulates 225 spins. Open Final response to view a heatmap. Maximum 32 per axis." :
+                note.Text = grid ? "Choose 2–32 spins per axis. Open Final response to view a heatmap." :
                     s.Sweep == Sweep.Custom ? (s.Custom == null ? "Three columns with optional gain,offset,weight header." :
                         s.Custom.Length + " members loaded.") : s.Sweep == Sweep.Single ? "One spin with the specified field." :
                         "Choose 2–1024 spins. The mean follows the selected weights.";
+                int n;
+                if (grid && int.TryParse(count.Text, out n) && n >= 2 && n <= 32)
+                    note.Text = n + " × " + n + " grid · " + (n*n) + " spins. Open Final response to view a heatmap.";
             };
+            count.TextChanged += delegate { if (s.Sweep == Sweep.Grid) update(); };
             update();
             if (!form.Accept(() => {
                 if (s.Sweep != Sweep.Single && s.Sweep != Sweep.Custom)

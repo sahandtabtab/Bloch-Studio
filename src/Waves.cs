@@ -119,6 +119,9 @@ namespace Bloch
         public Action<double> Seek;
         public Action<string> Status;
         public Action Cancel;
+        public Func<bool> CanPreview;
+        public Action<Exception> Invalid;
+        bool waiting;
         public string Unit;
         public double UnitScale;
         public bool Drawing { get { return stroke != null; } }
@@ -158,8 +161,10 @@ namespace Bloch
             if (stroke != null)
             {
                 stroke = null;
+                waiting = false;
                 Cancel();
                 Redraw();
+                DrawFrame();
             }
             if (IsMouseCaptured) ReleaseMouseCapture();
         }
@@ -190,9 +195,23 @@ namespace Bloch
             if (stroke == null) stroke = new WaveStroke(input, Row, Tool, i, y);
             else stroke.Move(i, y);
             Status("xyz"[Row] + "  " + Numbers.Short(WaveStroke.Get(stroke.At(i), Row)) + "   ·   " +
-                Numbers.Short((input.Time(i) - input.Start) / UnitScale) + " " + Unit);
+                Numbers.Short((input.Time(i) + figure.Active.Offset) / UnitScale) + " " + Unit);
             Redraw();
-            var data = stroke.Snapshot();
+            waiting = !final && !CanPreview();
+            if (!waiting) Send(final);
+        }
+
+        public void FlushPending()
+        {
+            if (waiting && stroke != null) Send(false);
+        }
+
+        void Send(bool final)
+        {
+            waiting = false;
+            Track data;
+            try { data = stroke.Snapshot(); }
+            catch (System.IO.InvalidDataException ex) { Abort(); Invalid(ex); return; }
             if (final) stroke = null;
             Changed(data, PointerTime, final);
         }
@@ -207,8 +226,8 @@ namespace Bloch
             {
                 double x = LeftEdge + Span * j / 4;
                 a.Line(new Point(x, 0), new Point(x, 3 * Band), ink.Rule, .7);
-                a.Text(new Point(x - (j == 4 ? 10 : 0), Band * 3 + 10),
-                    Numbers.Short(sequence.Duration * j / (4 * UnitScale)) + " " + Unit, 13, ink.Muted);
+                a.Text(new Point(x - (j == 4 ? 23 : 0), Band * 3 + 10),
+                    Numbers.Short((figure.Active.Start + sequence.Duration * j / 4) / UnitScale) + " " + Unit, 13, ink.Muted);
             }
             for (int k = 0; k < 3; ++k)
             {

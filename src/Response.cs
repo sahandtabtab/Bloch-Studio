@@ -42,7 +42,6 @@ namespace Bloch
             for (int i = 0; i <= divisions; i++)
             {
                 double u = (double)i / divisions;
-                if (grid) u = Math.Round(u * (n - 1)) / (n - 1);
                 double pos = grid ? (.5 + u * (n - 1)) / n : u;
                 double xx = left + width * pos, yy = top + height * (1 - pos);
                 if (!grid)

@@ -30,6 +30,9 @@ namespace Bloch
             LiveRun(editor, "Orbit with XYZ and angles");
             editor.Edit(f => { f.Plots.Clear(); f.Plots.AddRange(new[] { Channel.Theta, Channel.Phi }); });
             LiveRun(editor, "Orbit with angle labels and both angle plots");
+            var echo = EchoFigure();
+            editor.Edit(f => { f.Layers = echo.Layers; f.Keys.Clear(); f.View = echo.View; f.Plots = echo.Plots; });
+            LiveRun(editor, "Echo with 41 vectors and two panels");
             window.Hide();
         }
 

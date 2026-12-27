@@ -94,6 +94,8 @@ namespace Bloch
         {
             Find<Grid>("WaveGrid").Children.Add(waves);
             waves.Seek = Seek;
+            waves.CanPreview = () => pending == null;
+            waves.Invalid = ex => Try(() => { throw new InvalidDataException(ex.Message); });
             waves.Status = text => Text("WaveStatus").Text = text;
             waves.Cancel = CancelPreview;
             waves.Changed = (track, at, final) => {
@@ -116,10 +118,12 @@ namespace Bloch
             Menu("ControlUnits", InputUnits, () => Current.Normalized ? 0 : 1, i => Modify(s => s.ConvertUnits(i == 0)));
             Menu("SpinStyle", MemberStyles, () => (int)Scene.Active.Members, i => Edit(f => f.Active.Members = (SpinStyle)i));
             Menu("SpinColor", Gradients, () => (int)Scene.Active.Gradient, i => Edit(f => f.Active.Gradient = (Gradient)i));
-            Find<CheckBox>("LinkZ").Click += delegate { Try(() => Modify(s => s.Linked = !s.Linked)); };
+            Find<CheckBox>("LinkZ").Click += delegate { Try(() => Modify(s => {
+                if (s.Linked) s.Z = s.XY;
+                s.Linked = !s.Linked;
+            })); };
             Find<CheckBox>("Snap").Click += delegate { waves.Snap = Find<CheckBox>("Snap").IsChecked == true; };
-            waves.ToolTip = "Drag to edit · Right-drag to scrub · Click a row label before Clear or Smooth";
-            System.Windows.Controls.ToolTipService.SetShowDuration(waves, 2600);
+            Button("Clear").ToolTip = "Click a row label to select it, then clear that waveform";
             Click("Pin", () => Edit(f => f.Active.PinFinal = !f.Active.PinFinal));
             foreach (string key in new[] { "Clear", "Smooth" })
                 Click(key, () => Modify(s => s.Input = WaveStroke.Process(s.Input, waves.Row, key == "Smooth")));
@@ -157,6 +161,7 @@ namespace Bloch
             sphere.Figure = Scene;
             sphere.DrawFrame();
             Text("WaveStatus").Text = "";
+            if (Editing) ShowFinal(Scene.Active.Run);
         }
 
         // A preview never enters Scene, the undo stack, a saved project or an export.
@@ -164,15 +169,18 @@ namespace Bloch
         {
             if (computing || (preview && pending != null)) return;
             var previous = Scene.Active.Run;
+            int layerIndex = Scene.Selected;
             if (pending != null) pending.Cancel();
             var job = pending = new CancellationTokenSource();
             if (!preview) SetBusy(true);
             Action<SpinRun, Exception> finish = (run, error) => {
-                bool current = pending == job && !job.IsCancellationRequested && Editing && Scene.Active.Run == previous;
+                bool current = pending == job && !job.IsCancellationRequested && Editing &&
+                    Scene.Selected == layerIndex && Scene.Active.Run == previous;
                 if (pending == job) pending = null;
                 job.Dispose();
                 if (!preview) SetBusy(false);
                 if (!current) return;
+                if (preview) waves.FlushPending();
                 if (error != null)
                 {
                     if (preview) { Text("WaveStatus").Text = "Preview unavailable"; return; }
@@ -195,8 +203,8 @@ namespace Bloch
                     var l = f.Active;
                     double u = (l.Local(f.Time) - l.Data.Start) / previous.Sequence.Duration;
                     l.SetRun(run);
-                    if (s.Sweep == Sweep.Rabi) l.Gradient = Gradient.Amplitude;
-                    else if (s.Sweep == Sweep.Detuning) l.Gradient = Gradient.Offset;
+                    if (s.Sweep != previous.Sequence.Sweep)
+                        l.Gradient = s.Sweep == Sweep.Rabi ? Gradient.Amplitude : Gradient.Offset;
                     if (at.HasValue && !Playing) f.Seek(at.Value + l.Offset);
                     else if (s.Duration != previous.Sequence.Duration || previous.Mean.Start != l.Data.Start)
                         f.Seek(l.Start + u * s.Duration);

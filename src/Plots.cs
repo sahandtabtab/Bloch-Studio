@@ -37,6 +37,9 @@ namespace Bloch
                 case Channel.Phi: return "φ · Azimuth";
                 case Channel.Separation: return "Vector separation";
                 case Channel.Angle: return "Angular deviation";
+                case Channel.Bx: return "X control · rad/s";
+                case Channel.By: return "Y control · rad/s";
+                case Channel.Bz: return "Z control · rad/s";
                 default: return channel + " component";
             }
         }
@@ -73,7 +76,7 @@ namespace Bloch
                 Chart.Path(new[] { new Point(), new Point(width, 0), new Point(width, height), new Point(0, height) },
                     null, 0, false, ink.Paper);
             double peak = Math.Max(1, visible.Select(l => l.Data.Peak).DefaultIfEmpty(1).Max());
-            left = (exporting ? 96 : 76) + (peak >= 500 ? 25 : 0);
+            left = (exporting ? 96 : 76) + (scene.Plots.Any(c => c.IsField()) ? 45 : peak >= 500 ? 25 : 0);
             span = Width - left - (exporting ? 40 : 32);
             double band = (height - (exporting ? 37 : 20)) / scene.Plots.Count;
             double gap = Math.Min(band * .20, exporting ? 14 : 10);
@@ -84,11 +87,16 @@ namespace Bloch
                 var c = scene.Plots[i];
                 double high = c == Channel.Phi ? 360 : c == Channel.Theta || c == Channel.Angle ? 180 :
                     c == Channel.Separation ? peak * 2 : peak;
+                if (c.IsField()) high = FieldPeak(c);
                 var row = new Row { Channel = c, Top = i * band + gap, Bottom = (i + 1) * band - gap,
-                    Low = c < Channel.Length ? -high : 0, High = high };
+                    Low = c < Channel.Length || c.IsField() ? -high : 0, High = high };
                 rows.Add(row);
                 Axes(row, divisions);
-                if (row.Comparison)
+                if (c.IsField())
+                {
+                    foreach (var l in visible) if (l.Run != null) FieldTrace(row, l);
+                }
+                else if (row.Comparison)
                 {
                     if (visible.Length >= 2) Comparison(row);
                     else if (!exporting) Chart.Text(new Point(left + span / 2, row.Y(high / 2)),
@@ -96,12 +104,15 @@ namespace Bloch
                 }
                 else foreach (var l in visible) Trace(row, l);
             }
+            bool shortTime = visible.Any(l => l.Run != null) && duration < .1;
+            double scale = shortTime ? (duration < .0001 ? 1e6 : 1e3) : 1;
             for (int i = 0; i <= divisions; i++)
             {
                 if (duration == 0 && i != 0) break;
                 double u = (double)i / divisions;
                 Chart.Text(new Point(left + u * span, height - (exporting ? 27 : 10)),
-                    Numbers.Short(start + duration * u) + " s", exporting ? 15 : 13, ink.Muted);
+                    Numbers.Short((start + duration * u) * scale) + (scale == 1 ? " s" : scale == 1e3 ? " ms" : " µs"),
+                    exporting ? 15 : 13, ink.Muted);
             }
         }
 
@@ -109,7 +120,14 @@ namespace Bloch
         {
             double x = exporting ? 32 : 19, y = (row.Top + row.Bottom) * .5;
             double font = exporting ? 19 : 16;
-            if (row.Channel < Channel.Length)
+            if (row.Channel.IsField())
+            {
+                double dy = exporting ? 10 : 8;
+                Chart.Text(new Point(x - 3, y - dy), "b", font, ink.Ink, true);
+                Chart.Text(new Point(x + 6, y - dy + 4), row.Channel.ToString().Substring(1), font * .77, ink.Ink, true);
+                Chart.Text(new Point(x, y + dy), "rad/s", exporting ? 12 : 10, ink.Muted);
+            }
+            else if (row.Channel < Channel.Length)
             {
                 Chart.Text(new Point(x - 3, y), "M", font, ink.Ink, true);
                 Chart.Text(new Point(x + 8, y + 4), row.Channel.ToString().ToLowerInvariant(), font * .77, ink.Ink, true);
@@ -140,6 +158,42 @@ namespace Bloch
                 Chart.Text(new Point((x + 18 + left) / 2, pos), v.ToString("G3", Numbers.Invariant) +
                     (row.Channel.IsDirection() || row.Channel == Channel.Angle ? "°" : ""), exporting ? 14 : 12, ink.Muted);
             }
+        }
+
+        static double Field(Channel channel, Sequence s, V input)
+        {
+            return WaveStroke.Get(s.Calibrate(input), (int)channel - (int)Channel.Bx);
+        }
+
+        double FieldPeak(Channel c)
+        {
+            double max = 0;
+            foreach (var layer in visible)
+            {
+                if (layer.Run == null) continue;
+                var s = layer.Run.Sequence;
+                for (int i = 0; i < s.Input.Count; ++i)
+                    max = Math.Max(max, Math.Abs(Field(c, s, s.Input.At(i))));
+            }
+            return max > 0 ? max : 1;
+        }
+
+        void FieldTrace(Row row, Layer layer)
+        {
+            var s = layer.Run.Sequence;
+            var points = new List<Point>();
+            string color = ink.Colors[layer.Color];
+            for (int i = 0; i < s.Input.Count; ++i)
+            {
+                var p = new Point(X(s.Input.Time(i) + layer.Offset), row.Y(Field(row.Channel, s, s.Input.At(i))));
+                if (layer.Stroke == Stroke.Points) Chart.Circle(p, 2.7, color);
+                else
+                {
+                    if (i > 0 && s.Mode == Sampling.Hold) points.Add(new Point(p.X, points[points.Count - 1].Y));
+                    points.Add(p);
+                }
+            }
+            Chart.Path(points, color, 1.8, layer.Stroke == Stroke.Dashed);
         }
 
         // Linear XYZ can cross the origin between samples. For azimuth the
@@ -266,7 +320,14 @@ namespace Bloch
                     if (row.Comparison && visible.Length < 2) continue;
                     foreach (var layer in visible)
                     {
-                        double v = Figure.Measure(row.Channel, layer.Value(time), row.Comparison ? visible[1].Value(time) : new V());
+                        double v;
+                        if (row.Channel.IsField())
+                        {
+                            if (layer.Run == null) continue;
+                            var s = layer.Run.Sequence;
+                            v = Field(row.Channel, s, s.Input.Sample(layer.Local(time), s.Mode));
+                        }
+                        else v = Figure.Measure(row.Channel, layer.Value(time), row.Comparison ? visible[1].Value(time) : new V());
                         if (!double.IsNaN(v))
                         {
                             double t = row.Comparison ? time : Numbers.Clamp(time, layer.Start, layer.End);

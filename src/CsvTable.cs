@@ -50,7 +50,7 @@ namespace Bloch
             return fields.ToArray();
         }
 
-        public CsvTable(TextReader file)
+        public CsvTable(TextReader file, bool controls = false)
         {
             string line;
             int lineNumber = 0;
@@ -70,9 +70,9 @@ namespace Bloch
             int offset = First.Length == 4 ? 1 : 0;
             Columns = new[] { offset - 1, offset, offset + 1, offset + 2 };
             string[] names = First.Select(x => x.ToLowerInvariant().Replace("_", "")).ToArray();
-            int xCol = Array.FindIndex(names, x => x == "x" || x == "mx" || x == "bx" || x == "ux");
-            int yCol = Array.FindIndex(names, x => x == "y" || x == "my" || x == "by" || x == "uy");
-            int zCol = Array.FindIndex(names, x => x == "z" || x == "mz" || x == "bz" || x == "uz");
+            Func<string, int> column = axis => Array.FindIndex(names, name => name == axis ||
+                (controls ? name == "b" + axis || name == "u" + axis : name == "m" + axis));
+            int xCol = column("x"), yCol = column("y"), zCol = column("z");
             if (Math.Min(xCol, Math.Min(yCol, zCol)) >= 0)
             {
                 Header = true;

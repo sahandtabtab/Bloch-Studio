@@ -53,6 +53,13 @@ namespace Bloch
                     plots.IsChecked = true;
                     plots.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
                     Check(fields.Children.OfType<TextBlock>().Any(t => t.Text.StartsWith("88 × 139")), "dimensions follow selection");
+                    var controls = fields.Children.OfType<CheckBox>().FirstOrDefault(c => c.Content.ToString().Contains("three controls"));
+                    if (controls != null)
+                    {
+                        controls.IsChecked = true;
+                        controls.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+                        Check(fields.Children.OfType<TextBlock>().Any(t => t.Text.StartsWith("88 × 185")), "include control fields in export");
+                    }
                     var rows = fields.Children.OfType<DockPanel>().ToArray();
                     var format = (Button)rows[0].Children[1];
                     var runtime = (TextBox)rows[3].Children[1];
@@ -73,6 +80,19 @@ namespace Bloch
                     Check(fields.Children.OfType<TextBlock>().Any(t => t.Text.Contains("9 frames") && t.Text.Contains("7.2 fps")),
                         "export reports effective fps");
                     Check(fields.Children.OfType<CheckBox>().Last().IsChecked == true, "interpolate by default");
+                    content.UpdateLayout();
+                }
+                if (title == "Spin ensemble")
+                {
+                    var panel = (StackPanel)((ScrollViewer)content).Content;
+                    var fields = (StackPanel)panel.Children[1];
+                    var rows = fields.Children.OfType<DockPanel>().ToArray();
+                    var selector = (Button)rows[0].Children[1];
+                    selector.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    var menu = selector.ContextMenu;
+                    menu.IsOpen = false;
+                    ((MenuItem)menu.Items[3]).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                    ((TextBox)rows[1].Children[1]).Text = "11";
                     content.UpdateLayout();
                 }
                 Project.WriteFile(Path.GetFullPath("out/" + capture + ".png"), s =>
@@ -242,6 +262,16 @@ namespace Bloch
             Check(editor.Scene.Active.PinFinal, "pin final magnetization");
             click("SwitchPanel");
             Check(((Grid)editor.Root.FindName("Plot")).Visibility == Visibility.Visible, "switch to synchronized plots");
+            DialogCheck(owner, "Export figure", "simulation-export", false);
+            editor.ExportFigure();
+            DialogCheck(owner, "Spin ensemble", "ensemble-grid", true);
+            click("Ensemble");
+            PlayFor(700);
+            Check(editor.Scene.Active.Run.Members.Length == 121, "apply grid in ensemble dialog");
+            DialogCheck(owner, "Final response", "map-dialog", false);
+            click("Response");
+            choose("Plots", 1);
+            Check(editor.Scene.Plots.SequenceEqual(Channels.Fields), "quick selection for control plots");
             owner.Hide();
         }
     }

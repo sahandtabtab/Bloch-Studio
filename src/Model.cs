@@ -34,10 +34,12 @@ namespace Bloch
     enum Sampling { Hold, Linear }
     enum Stroke { Solid, Dashed, Points }
     enum Trail { History, Entire, Recent, None }
-    enum Channel { Z, X, Y, Length, Separation, Angle, Theta, Phi }
+    enum Channel { Z, X, Y, Length, Separation, Angle, Theta, Phi, Bx, By, Bz }
 
     static class Channels
     {
+        public static readonly Channel[] Fields = { Channel.Bx, Channel.By, Channel.Bz };
+        public static bool IsField(this Channel c) { return c == Channel.Bx || c == Channel.By || c == Channel.Bz; }
         public static bool IsComparison(this Channel c) { return c == Channel.Separation || c == Channel.Angle; }
         public static bool IsDirection(this Channel c) { return c == Channel.Theta || c == Channel.Phi; }
     }
@@ -255,9 +257,10 @@ namespace Bloch
                 case Channel.Theta: return new PolarAngles(a).Theta * 180 / Math.PI;
                 case Channel.Phi: return new PolarAngles(a).Phi * 180 / Math.PI;
                 case Channel.Separation: return (a - b).Length;
-                default:
+                case Channel.Angle:
                     if (a.Length == 0 || b.Length == 0) return double.NaN;
                     return V.AngleBetween(a, b);
+                default: throw new ArgumentException("Control fields require a simulated trajectory.");
             }
         }
     }

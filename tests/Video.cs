@@ -46,6 +46,9 @@ namespace Bloch
             path = Path.GetFullPath("out/angles.mp4");
             new Animation(f, 720, plan, false, true).WriteFile(path, i => count = i);
             CheckMovie(path, plan, count);
+            path = Path.GetFullPath("out/Spin-echo.mp4");
+            new Animation(EchoFigure(), 720, plan, false, true).WriteFile(path, i => count = i);
+            CheckMovie(path, plan, count);
         }
 
         static void CheckMovie(string path, FramePlan plan, int count)

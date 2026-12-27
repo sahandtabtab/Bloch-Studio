@@ -80,6 +80,7 @@ namespace Bloch
             Click("Remove", () => Edit(f => {
                 f.Layers.RemoveAt(f.Selected);
                 f.Selected = Math.Min(f.Selected, f.Layers.Count - 1);
+                if (!f.Layers.Any(l => l.Run != null)) f.Plots.RemoveAll(c => c.IsField());
             }));
             Click("Loop", () => Edit(f => f.Loop = !f.Loop));
             Field("Duration", (f, text) => f.RunSeconds = Numbers.Read(text, "Duration"));
@@ -122,14 +123,27 @@ namespace Bloch
             var xyz = new MenuItem { Header = "Show X, Y and Z" };
             xyz.Click += delegate { if (Editing) curves = false; Edit(f => { f.Plots.Clear(); f.Plots.AddRange(Components); }); };
             menu.Items.Add(xyz);
+            bool simulated = Scene.Layers.Any(l => l.Run != null);
+            if (simulated)
+            {
+                var controls = new MenuItem { Header = "Show all three controls" };
+                controls.Click += delegate {
+                    if (Editing) curves = false;
+                    Edit(f => { f.Plots.Clear(); f.Plots.AddRange(Channels.Fields); });
+                };
+                menu.Items.Add(controls);
+            }
             menu.Items.Add(new Separator());
             foreach (var channel in Components.Concat(new[] {
-                Channel.Length, Channel.Theta, Channel.Phi, Channel.Separation, Channel.Angle }))
+                Channel.Length, Channel.Theta, Channel.Phi, Channel.Separation, Channel.Angle })
+                .Concat(simulated ? Channels.Fields : new Channel[0]))
             {
+                if (channel == Channel.Bx) menu.Items.Add(new Separator());
                 var item = new MenuItem { Header = PlotLayout.Title(channel), IsCheckable = true, StaysOpenOnClick = true,
                     IsChecked = Scene.Plots.Contains(channel) };
                 if (channel.IsDirection()) item.FontFamily = Find<CheckBox>("Angles").FontFamily;
                 if (channel.IsComparison()) item.ToolTip = "Compare the first two visible trajectories";
+                if (channel.IsField()) item.ToolTip = "Calibrated nominal field in rad/s, before ensemble variations";
                 item.Click += delegate {
                     if (Editing) curves = false;
                     Edit(f => {
@@ -253,7 +267,9 @@ namespace Bloch
             if (l.Run != null) Text("Index").Text = "Spin evolution · " + (at + 1) + " / " + l.Data.Count;
             string time = Scene.Duration < .1 || Scene.Duration > 1000 ? Numbers.Short(Scene.Time) :
                 Scene.Time.ToString("0.00", Numbers.Invariant);
-            Text("Time").Text = Editing ? "t = " + Numbers.Short(Scene.Time / Seconds[unit]) + " " + Units[unit] : "t = " + time + " s";
+            int displayUnit = Editing ? unit : Scene.Duration < .0001 ? 2 : Scene.Duration < .1 ? 1 : 0;
+            Text("Time").Text = Editing || Scene.Layers.Any(item => item.Run != null) ?
+                "t = " + Numbers.Short(Scene.Time / Seconds[displayUnit]) + " " + Units[displayUnit] : "t = " + time + " s";
             if (Scene.Plots.Any(c => c.IsComparison()))
             {
                 var pair = Scene.Layers.Where(x => x.Visible).Take(2).ToArray();
@@ -321,6 +337,21 @@ namespace Bloch
                 sample.Children.Add(symbol);
                 sample.Children.Add(new TextBlock { Text = layer.Name, MaxWidth = 125, TextTrimming = TextTrimming.CharacterEllipsis,
                     FontSize = 15, Margin = new Thickness(8, 0, 0, 0) });
+                if (layer.Run != null && layer.Run.Members.Length > 1 && layer.Members != SpinStyle.Mean)
+                {
+                    bool gain = layer.Gradient == Gradient.Amplitude;
+                    var values = layer.Run.Members.Select(m => gain ? m.X : m.Y);
+                    if (values.Min() != values.Max())
+                    {
+                        sample.Children.Add(new TextBlock { Text = Numbers.Short(values.Min()), FontSize = 13,
+                            Foreground = Palette.Brush(palette.Muted), Margin = new Thickness(18,1,5,0) });
+                        var bar = new LinearGradientBrush(Palette.Rgb(palette.Ramp(0)), Palette.Rgb(palette.Ramp(1)), 0);
+                        bar.GradientStops.Add(new GradientStop(Palette.Rgb(palette.Ramp(.5)), .5));
+                        sample.Children.Add(new Rectangle { Fill = bar, Width = 60, Height = 6, VerticalAlignment = VerticalAlignment.Center });
+                        sample.Children.Add(new TextBlock { Text = Numbers.Short(values.Max()) + (gain ? " RF gain" : " rad/s"),
+                            FontSize = 13, Foreground = Palette.Brush(palette.Muted), Margin = new Thickness(5,1,0,0) });
+                    }
+                }
                 var legendButton = new Button { Content = sample, Padding = new Thickness(10, 3, 10, 3), ToolTip = layer.Name };
                 legendButton.Click += delegate { Scene.Selected = index; Refresh(); };
                 legend.Children.Add(legendButton);
