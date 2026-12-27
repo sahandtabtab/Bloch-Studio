@@ -48,6 +48,14 @@ namespace Bloch
             plot.Scrub = Seek;
             if (window != null)
             {
+                // Detached WPF popups (including tooltips) look up application
+                // resources outside the editor's visual tree.
+                var app = Application.Current;
+                if (app != null)
+                {
+                    app.Resources.MergedDictionaries.Add(Root.Resources);
+                    window.Closed += delegate { app.Resources.MergedDictionaries.Remove(Root.Resources); };
+                }
                 window.Content = Root;
                 window.PreviewKeyDown += Keys;
                 window.Closing += (s, e) => e.Cancel = !MayClose();

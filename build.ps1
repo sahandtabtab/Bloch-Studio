@@ -1,6 +1,7 @@
 param(
     [switch]$Test,
-    [string]$CheckCsv
+    [string]$CheckCsv,
+    [switch]$TestOnly
 )
 
 $ErrorActionPreference = 'Stop'
@@ -46,12 +47,13 @@ try {
     foreach ($xaml in Get-ChildItem -LiteralPath src -Filter '*.xaml' -File) {
         $flags += "/resource:$($xaml.FullName),$($xaml.Name)"
     }
-    if ($Test) {
+    if ($Test -or $TestOnly) {
         $tests = @(Get-ChildItem -LiteralPath tests -Filter '*.cs' -File | ForEach-Object { $_.FullName })
         & $compiler @flags /target:exe /main:Bloch.Tests /out:out\Checks.exe @sources @tests
         if ($LASTEXITCODE) { throw 'Test compilation failed' }
         & "$out\Checks.exe" $CheckCsv
         if ($LASTEXITCODE) { throw 'Checks failed' }
+        if ($TestOnly) { return }
     }
     & $compiler @flags /target:exe /out:out\Icon.exe tools\Icon.cs
     if ($LASTEXITCODE) { throw 'Icon compilation failed' }

@@ -105,9 +105,7 @@ namespace Bloch
         {
             return new ContextMenu {
                 PlacementTarget = target, Placement = PlacementMode.Bottom,
-                MinWidth = Math.Max(135, target.ActualWidth), FontFamily = target.FontFamily, FontSize = 15,
-                Background = (Brush)target.FindResource("Panel"), Foreground = (Brush)target.FindResource("Ink"),
-                BorderBrush = (Brush)target.FindResource("Rule")
+                MinWidth = Math.Max(135, target.ActualWidth), FontFamily = target.FontFamily, FontSize = 15
             };
         }
 
@@ -119,7 +117,7 @@ namespace Bloch
             for (int i = 0; i < names.Length; i++)
             {
                 int index = i;
-                var item = new MenuItem { Header = names[i], IsChecked = i == selected, Padding = new Thickness(8, 5, 12, 5) };
+                var item = new MenuItem { Header = names[i], IsChecked = i == selected };
                 item.Click += delegate { choose(index); };
                 menu.Items.Add(item);
             }

@@ -24,7 +24,6 @@ namespace Bloch
                 SizeToContent = SizeToContent.Height, ResizeMode = ResizeMode.NoResize, Width = 420, ShowInTaskbar = false,
                 MaxHeight = SystemParameters.WorkArea.Height, FontFamily = TextElementFont(root), FontSize = 16,
                 Background = (Brush)root.FindResource("Panel"), Foreground = (Brush)root.FindResource("Ink") };
-            dialog.Resources.MergedDictionaries.Add(root.Resources);
             var box = new StackPanel { Margin = new Thickness(24, 21, 24, 20) };
             dialog.Content = new ScrollViewer { Content = box, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
                 Background = dialog.Background };

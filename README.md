@@ -111,7 +111,7 @@ On a machine that requires signed scripts, review the local script first. A proc
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -Test
 ```
 
-The script uses the Windows Framework C# compiler and embeds the editor layout and icon. It writes the standalone app to `dist` and local test images and compiler output to `out`. Omit `-Test` for a build only. After a test build, run `.\out\Checks.exe --windows` from the repository root in an interactive session to exercise native dialogs and the animation worker with synthetic data.
+The script uses the Windows Framework C# compiler and embeds the editor layout and icon. It writes the standalone app to `dist` and local test images and compiler output to `out`. Omit `-Test` for a build only. Use `-TestOnly` to run the checks while keeping the current executable open. After a test build, run `.\out\Checks.exe --windows` from the repository root in an interactive session to check menus in both themes, dialogs and the animation worker with synthetic data.
 
 Run `.\out\Checks.exe --benchmark` after a test build to measure offscreen frame preparation for the example, an orbit, a dense trajectory and the three-panel layout. Use `.\out\Checks.exe --live` in a desktop session to measure update intervals in a real window. Neither test measures physical monitor output. Run `.\out\Checks.exe --video` to verify native MP4 encoding, frame counts, duration and cancellation.
 

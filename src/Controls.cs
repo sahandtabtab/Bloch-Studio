@@ -122,7 +122,7 @@ namespace Bloch
             foreach (var channel in Components.Concat(new[] { Channel.Length, Channel.Separation, Channel.Angle }))
             {
                 var item = new MenuItem { Header = PlotLayout.Title(channel), IsCheckable = true, StaysOpenOnClick = true,
-                    IsChecked = Scene.Plots.Contains(channel), Padding = new Thickness(8, 4, 12, 4) };
+                    IsChecked = Scene.Plots.Contains(channel) };
                 if (channel >= Channel.Separation) item.ToolTip = "Compare the first two visible trajectories";
                 item.Click += delegate {
                     Edit(f => {

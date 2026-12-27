@@ -5,12 +5,39 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 
 namespace Bloch
 {
     static partial class Tests
     {
+        static void CapturePopup(Button button, string name, bool dark)
+        {
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var menu = button.ContextMenu;
+            Check(menu != null && menu.IsOpen, "open " + name);
+            menu.UpdateLayout();
+            var rendered = new RenderTargetBitmap((int)Math.Ceiling(menu.ActualWidth),
+                (int)Math.Ceiling(menu.ActualHeight), 96, 96, PixelFormats.Pbgra32);
+            rendered.Render(menu);
+            var png = new PngBitmapEncoder();
+            png.Frames.Add(BitmapFrame.Create(rendered));
+            Project.WriteFile(Path.GetFullPath("out/" + name + ".png"), png.Save);
+            // Check the actual gutter pixels. The stock template paints its own
+            // pale strip even when the ContextMenu's Background is dark.
+            var palette = new Palette(dark);
+            var panel = Palette.Rgb(palette.Panel);
+            var pixels = new byte[4 * rendered.PixelHeight];
+            rendered.CopyPixels(new Int32Rect(7, 1, 1, rendered.PixelHeight - 2), pixels, 4, 0);
+            Check(Enumerable.Range(0, rendered.PixelHeight - 2).All(i =>
+                pixels[4*i] == panel.B && pixels[4*i+1] == panel.G && pixels[4*i+2] == panel.R && pixels[4*i+3] == 255),
+                "themed menu gutter " + name);
+            Check(menu.Items.OfType<MenuItem>().All(row => ((SolidColorBrush)row.Foreground).Color == Palette.Rgb(palette.Ink)),
+                "readable menu labels " + name);
+            menu.IsOpen = false;
+        }
+
         static void DialogCheck(Window owner, string title, string capture, bool accept)
         {
             owner.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(() => {
@@ -123,13 +150,20 @@ namespace Bloch
             click("Loop");
             click("Play");
             Check(!editor.Playing, "explicit pause");
+            click("Theme");
+            CapturePopup(plots, "plots-dark", true);
+            foreach (string id in new[] { "Sampling", "Trail", "Width", "Camera" })
+                CapturePopup((Button)editor.Root.FindName(id), id.ToLowerInvariant() + "-dark", true);
+            click("Theme");
+            CapturePopup(plots, "plots-light", false);
             string csv = Path.GetFullPath("out/trial.csv");
             File.WriteAllText(csv, "time,x,y,z\n0,1,0,0\n.2,0,0,1\n.5,0,1,0\n");
             DialogCheck(owner, "Import trajectory", "import", true);
             editor.OpenFile(csv, false);
             Check(editor.Scene.Active.Data.Count == 3 && editor.Scene.Time == .5, "import dialog");
             Check(editor.Scene.Active.Sampling == Sampling.Linear && duration.Text == "0.5", "use CSV timing with XYZ interpolation");
-            DialogCheck(owner, "Export figure", "export", false);
+            click("Theme");
+            DialogCheck(owner, "Export figure", "export-dark", false);
             editor.ExportFigure();
             Near(editor.Scene.PlaybackSeconds, .5, "export duration independent of preview");
             click("Loop");
