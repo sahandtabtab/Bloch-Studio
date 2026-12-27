@@ -78,6 +78,7 @@ namespace Bloch
                 if (box != null && !box.IsMouseOver) Root.Focus();
             };
             AttachControls();
+            AttachSimulator();
             Refresh();
         }
 
@@ -109,6 +110,10 @@ namespace Bloch
             next.Validate();
             if (undo.Count == 32) undo.RemoveAt(0);
             undo.Add(Scene);
+            // Large ensembles share immutable runs across style edits.
+            while (undo.Count > 1 && undo.SelectMany(f => f.Layers).Where(l => l.Run != null)
+                .Select(l => l.Run).Distinct().Sum(r => (long)r.Members.Length * r.Mean.Count) > 5000000)
+                undo.RemoveAt(0);
             redo.Clear();
             ChangeFigure(next);
             dirty = true;
@@ -165,7 +170,7 @@ namespace Bloch
             int rows = Scene.Plots.Count;
             double target = rows == 0 ? 86 : rows == 1 ? (height < 760 ? 153 : 180) :
                 Math.Min(90 + rows * (height < 760 ? 62 : 82), Math.Max(90 + rows * 35, height * .44));
-            Find<Border>("Timeline").Height = target;
+            Find<Border>("Timeline").Height = ShowWaves ? Math.Min(340, Math.Max(226, height * .375)) : target;
         }
 
         void CameraOptions()
@@ -245,7 +250,7 @@ namespace Bloch
         {
             var stamp = ((RenderingEventArgs)args).RenderingTime;
             if (stamp == lastRender || !Playing) return;
-            if (plot.IsMouseCaptured) { Anchor(); return; }
+            if (plot.IsMouseCaptured || waves.IsMouseCaptured) { Anchor(); return; }
             lastRender = stamp;
             double seconds = Scene.PlaybackSeconds;
             double span = Scene.Duration, start = Scene.Start;
@@ -287,6 +292,13 @@ namespace Bloch
 
         void Keys(object sender, KeyEventArgs args)
         {
+            if (waves.Drawing)
+            {
+                if (args.Key == Key.Escape) waves.Abort();
+                args.Handled = true;
+                return;
+            }
+            if (computing && args.Key != Key.Space) { args.Handled = true; return; }
             if (Keyboard.FocusedElement is TextBox) return;
             if (Keyboard.Modifiers == ModifierKeys.Control)
             {

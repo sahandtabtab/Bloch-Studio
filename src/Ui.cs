@@ -33,6 +33,8 @@ namespace Bloch
         }
 
         static readonly Dictionary<string, string> Icons = new Dictionary<string, string> {
+            { "Simulate", "M1,9 H3 C5,-1 7,-1 9,9 S13,19 15,9 H17" },
+            { "Figure", "M16,9 A7,7 0 1 0 2,9 A7,7 0 1 0 16,9 M9,9 L13,3 M2,10 Q9,12 16,8" },
             { "Undo", "M 7,3 L 2,8 7,13 M 2,8 H 11 Q 16,8 16,13 V 15" },
             { "Redo", "M 11,3 L 16,8 11,13 M 16,8 H 7 Q 2,8 2,13 V 15" },
             { "Moon", "M 8,1.8 A 7.3,7.3 0 1 0 16.2,10 A 6.5,6.5 0 0 1 8,1.8 Z" },

@@ -31,6 +31,7 @@ namespace Bloch
             Action<string> click = name => ((Button)root.FindName(name)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Capture(root, 1400, 880, "minimal");
             Check(editor.Scene.Plots.Count == 0, "minimal default");
+            SimulatorLayout();
             var angles = (CheckBox)root.FindName("Angles");
             Check(!editor.Scene.Angles && angles.IsChecked == false, "angles are optional");
             angles.IsChecked = true;
@@ -119,6 +120,27 @@ namespace Bloch
             editor.ImportTrack(Read("0,0,0"), "Zero", Sampling.Hold, true);
             Check(!((Button)root.FindName("Play")).IsEnabled, "still disables playback");
             Check(!((TextBox)root.FindName("Duration")).IsEnabled, "still disables duration");
+        }
+
+        static void SimulatorLayout()
+        {
+            var editor = new Editor(null, Bloch.Example.Create());
+            var root = editor.Root;
+            Action<string> click = name => ((Button)root.FindName(name)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            click("Simulate");
+            Check(editor.Scene.Active.Run != null && editor.Scene.Layers.Count == 1, "start simulation");
+            Capture(root, 1400, 880, "simulation");
+            editor.Edit(f => { f.Active.SetRun(new SpinRun(Sequence.Example(3))); f.Seek(.00038); });
+            Capture(root, 1400, 880, "echo");
+            editor.Edit(f => f.Theme = 3);
+            Capture(root, 980, 620, "small-simulation");
+            click("Simulate");
+            Check(editor.Scene.Active.Run != null && ((Grid)root.FindName("Plot")).Visibility == Visibility.Visible, "return to figure");
+            click("EditControls");
+            click("Clear");
+            Check(editor.Scene.Active.Run.Sequence.Input.Peak == 0, "clear selected row");
+            click("Undo");
+            Check(editor.Scene.Active.Run.Sequence.Input.Peak == 1, "undo row edit");
         }
     }
 }

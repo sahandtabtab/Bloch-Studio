@@ -19,7 +19,8 @@ namespace Bloch
         DrawingGroup chart;
         public readonly double Width = Projection.Size;
         public readonly double Height;
-        public Artwork Sphere { get { return Projection.Compose(scene, transparent); } }
+        readonly Artwork standalone;
+        public Artwork Sphere { get { return standalone ?? Projection.Compose(scene, transparent); } }
         public bool HasPlots { get { return plots != null; } }
         public Artwork Chart { get { return plots.Chart; } }
         public Artwork Cursor { get { return plots.Cursor(scene.Time, false); } }
@@ -36,6 +37,14 @@ namespace Bloch
             int rows = includePlots ? scene.Plots.Count : 0;
             Height = PageHeight(rows);
             if (rows > 0) plots = new PlotLayout(scene, Width, Height - Width, true, transparent);
+        }
+
+        public ExportPage(Figure scene, Artwork content)
+        {
+            this.scene = scene;
+            standalone = content;
+            Width = content.Width;
+            Height = content.Height;
         }
 
         public int PixelHeight(int pixels) { return (int)Math.Round(pixels * Height / Width); }

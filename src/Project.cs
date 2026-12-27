@@ -62,7 +62,7 @@ namespace Bloch
                 Attr("mx", s.Initial.X), Attr("my", s.Initial.Y), Attr("mz", s.Initial.Z), Attr("sweep", s.Sweep),
                 Attr("count", s.Count), Attr("gaussian", s.Gaussian), Attr("minGain", s.MinGain), Attr("maxGain", s.MaxGain),
                 Attr("minOffset", s.MinOffset), Attr("maxOffset", s.MaxOffset), Attr("members", l.Members),
-                Attr("gradient", l.Gradient), new XElement("controls", Rows(s.Input)));
+                Attr("gradient", l.Gradient), Attr("pin", l.PinFinal), new XElement("controls", Rows(s.Input)));
             if (s.Sweep == Sweep.Custom)
                 foreach (var m in s.Custom)
                     element.Add(new XElement("spin", Attr("gain", m.X), Attr("offset", m.Y), Attr("weight", m.Z)));
@@ -92,6 +92,7 @@ namespace Bloch
                     new V(Number(m,"gain"), Number(m,"offset"), Number(m,"weight"))).ToArray();
             layer.Members = Choice<SpinStyle>(e, "members");
             layer.Gradient = Choice<Gradient>(e, "gradient");
+            layer.PinFinal = e.Attribute("pin") != null && Bool(e, "pin");
             layer.SetRun(new SpinRun(s));
         }
 

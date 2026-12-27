@@ -257,7 +257,9 @@
           <Ellipse Width="5.5" Height="5.5" Fill="{DynamicResource Gold}"/>
         </Grid>
         <TextBlock FontSize="24" VerticalAlignment="Center">Bloch <Run Foreground="{DynamicResource Accent}">Studio</Run></TextBlock>
-        <Border Style="{StaticResource Bar}" Margin="20,0"/>
+        <Border Style="{StaticResource Bar}" Margin="16,0,8,0"/>
+        <Button x:Name="Simulate" FontSize="15" Padding="9,6" ToolTip="Create or edit a control sequence"/>
+        <Border Style="{StaticResource Bar}" Margin="8,0,14,0"/>
       </StackPanel>
       <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
         <Button x:Name="Undo" ToolTip="Undo  Ctrl+Z"/>
@@ -353,14 +355,29 @@
             <Border DockPanel.Dock="Right" Style="{StaticResource Bar}" Margin="5,0"/>
             <Button DockPanel.Dock="Right" x:Name="Plots" FontSize="15" ToolTip="Choose synchronized plots"/>
           </DockPanel>
+          <Grid>
+          <DockPanel x:Name="WavePanel" Visibility="Collapsed" LastChildFill="True">
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4" LastChildFill="False" TextElement.FontSize="14">
+              <Button x:Name="WaveTool" Style="{StaticResource Field}" Width="112" ToolTip="Choose a tool. Right-drag on a waveform to scrub."/>
+              <CheckBox x:Name="Snap" Content="Snap" Margin="12,0,5,0" ToolTip="Snap values to tenths of the range and times to 1% of the sequence"/>
+              <Button x:Name="Smooth" Content="Smooth" ToolTip="Smooth the selected row once"/>
+              <Button x:Name="Clear" Content="Clear" ToolTip="Set the selected waveform to zero"/>
+              <Button x:Name="Pin" DockPanel.Dock="Right" Content="Pin end" ToolTip="Keep a ring at the final magnetization while editing and playing"/>
+              <TextBlock x:Name="WaveStatus" DockPanel.Dock="Right" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="2,0,5,0" TextTrimming="CharacterEllipsis"/>
+            </DockPanel>
+            <Grid x:Name="WaveGrid" ClipToBounds="True"/>
+          </DockPanel>
           <Grid x:Name="Plot" ClipToBounds="True"/>
+          </Grid>
         </DockPanel>
       </Border>
     </Grid>
     <Border x:Name="Right" Grid.Column="2" Width="254" BorderThickness="1,0,0,0" BorderBrush="{DynamicResource Rule}" Background="{DynamicResource Panel}">
-      <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+      <Grid>
+      <ScrollViewer x:Name="PropertiesPane" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
         <StackPanel Margin="19,23,19,15">
           <TextBlock Text="Properties" Style="{StaticResource Heading}" Margin="0,0,0,18"/>
+          <Button x:Name="EditControls" Style="{StaticResource Field}" Visibility="Collapsed" Margin="0,0,0,14"/>
           <TextBlock Text="T R A J E C T O R Y" Style="{StaticResource Caption}"/>
           <TextBox x:Name="Name" MaxLength="100" ToolTip="Trajectory name"/>
           <UniformGrid Columns="6" x:Name="Colors" Margin="0,8,0,10"/>
@@ -395,6 +412,63 @@
           </DockPanel>
         </StackPanel>
       </ScrollViewer>
+      <ScrollViewer x:Name="SimulationPane" Visibility="Collapsed" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="17,20,17,18" TextElement.FontSize="15">
+          <TextBlock Text="Simulation" Style="{StaticResource Heading}"/>
+          <Button x:Name="SwitchPanel" Foreground="{DynamicResource Accent}" Margin="0,0,0,6"/>
+          <Button x:Name="Presets" Style="{StaticResource Field}" ToolTip="Start a new waveform on this layer"/>
+          <UniformGrid Columns="2" Margin="0,5,0,12">
+            <Button x:Name="LoadWaves" Content="Import" ToolTip="Import time, bx, by, bz controls from CSV"/>
+            <Button x:Name="SaveWaves" Content="Save CSV" ToolTip="Export controls or computed magnetization"/>
+          </UniformGrid>
+          <TextBlock Text="C O N T R O L S" Style="{StaticResource Caption}"/>
+          <DockPanel Margin="0,0,0,6">
+            <Button DockPanel.Dock="Right" x:Name="ClockUnit" Width="65" Style="{StaticResource Field}" FontFamily="Cambria" Margin="4,0,0,0"/>
+            <TextBlock Text="Length" VerticalAlignment="Center" Margin="0,0,6,0"/>
+            <TextBox x:Name="Length" ToolTip="Physical sequence duration. Rescales the sample times."/>
+          </DockPanel>
+          <DockPanel Margin="0,0,0,6">
+            <Button DockPanel.Dock="Right" x:Name="Resample" Style="{StaticResource Field}" Width="100" ToolTip="Change the number of control samples"/>
+            <TextBlock Text="Samples" VerticalAlignment="Center"/>
+          </DockPanel>
+          <Button x:Name="ControlMode" Style="{StaticResource Field}" Margin="0,0,0,6" ToolTip="Choose how the field evolves between control samples"/>
+          <Button x:Name="ControlUnits" Style="{StaticResource Field}" ToolTip="Convert existing inputs and preserve the field"/>
+          <StackPanel x:Name="Calibration">
+            <DockPanel Margin="0,6,0,0">
+              <TextBox x:Name="RF" DockPanel.Dock="Right" Width="103"/>
+              <TextBlock Text="Ω₁ (rad/s)" VerticalAlignment="Center" FontFamily="Cambria"/>
+            </DockPanel>
+            <CheckBox x:Name="LinkZ" Content="Use Ω₁ for Z" FontFamily="Cambria" Margin="0,4"/>
+            <DockPanel x:Name="ZLine" Margin="0,0,0,4">
+              <TextBox x:Name="ZRate" DockPanel.Dock="Right" Width="103"/>
+              <TextBlock Text="Ωz (rad/s)" VerticalAlignment="Center" FontFamily="Cambria"/>
+            </DockPanel>
+          </StackPanel>
+          <DockPanel Margin="0,5,0,0">
+            <TextBox x:Name="Detune" DockPanel.Dock="Right" Width="103" ToolTip="Added to the Z field in rad/s"/>
+            <TextBlock Text="Δω (rad/s)" FontFamily="Cambria" VerticalAlignment="Center"/>
+          </DockPanel>
+          <DockPanel Margin="0,6,0,0">
+            <TextBox x:Name="DrawRange" DockPanel.Dock="Right" Width="89" ToolTip="Positive full scale of the drawing grid"/>
+            <TextBlock Text="Range ±" VerticalAlignment="Center"/>
+          </DockPanel>
+          <TextBlock Text="I N I T I A L   X   Y   Z" Style="{StaticResource Caption}" Margin="0,17,0,7"/>
+          <UniformGrid Columns="3">
+            <TextBox x:Name="InitX" ToolTip="Initial X" Margin="0,0,3,0"/>
+            <TextBox x:Name="InitY" ToolTip="Initial Y" Margin="2,0,2,0"/>
+            <TextBox x:Name="InitZ" ToolTip="Initial Z" Margin="3,0,0,0"/>
+          </UniformGrid>
+          <TextBlock Text="E N S E M B L E" Style="{StaticResource Caption}" Margin="0,17,0,7"/>
+          <Button x:Name="Ensemble" Style="{StaticResource Field}" ToolTip="Configure amplitude and offset distributions"/>
+          <StackPanel x:Name="EnsembleTools" Margin="0,6,0,0">
+            <Button x:Name="SpinStyle" Style="{StaticResource Field}"/>
+            <Button x:Name="SpinColor" Style="{StaticResource Field}" Margin="0,6,0,0"/>
+            <Button x:Name="Response" Content="Final response…" Foreground="{DynamicResource Accent}" Margin="0,5,0,0"/>
+          </StackPanel>
+          <TextBlock x:Name="FinalValue" TextWrapping="Wrap" FontFamily="Cambria" FontSize="14" Foreground="{DynamicResource Muted}" Margin="0,10,0,0"/>
+        </StackPanel>
+      </ScrollViewer>
+      </Grid>
     </Border>
   </Grid>
 </Grid>

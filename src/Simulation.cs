@@ -147,7 +147,7 @@ namespace Bloch
         public readonly int Reused;
         public readonly bool Preview;
         readonly V[][] paths;
-        readonly V[] fields;
+        readonly V[] fields, starts;
         readonly double total;
         readonly double minGain, minOffset, gainRange, offsetRange;
 
@@ -191,6 +191,7 @@ namespace Bloch
             var control = Sequence.Input;
             var times = new List<double> { control.Start };
             var steps = new List<V>();
+            var left = new List<V>();
             int limit = Math.Min(Track.Limit, 1600000 / Members.Length);
             double gain = Math.Max(1, Members.Max(m => m.X));
             double detune = Members.Max(m => Math.Abs(m.Y));
@@ -211,10 +212,12 @@ namespace Bloch
                 for (int k = 1; k <= n; ++k)
                 {
                     times.Add(k == n ? end : start + dt * ((double)k / n));
+                    left.Add(a + (b - a) * ((double)(k - 1) / n));
                     steps.Add(a + (b - a) * ((k - .5) / n));
                 }
             }
             fields = steps.ToArray();
+            starts = left.ToArray();
             if (prior != null && Sequence.Initial == prior.Sequence.Initial && Members.SequenceEqual(prior.Members) &&
                 times[0] == prior.Mean.Start)
             {
@@ -243,7 +246,11 @@ namespace Bloch
         public V Spin(int j, int i, double t)
         {
             if (i == fields.Length || t <= Mean.Time(i)) return paths[j][i];
-            return Rotate(paths[j][i], Field(fields[i], Members[j]), t - Mean.Time(i));
+            double dt = t - Mean.Time(i);
+            V b = fields[i];
+            if (Sequence.Mode == Sampling.Linear)
+                b = starts[i] + (b - starts[i]) * (dt / (Mean.Time(i + 1) - Mean.Time(i)));
+            return Rotate(paths[j][i], Field(b, Members[j]), dt);
         }
 
         public V Final(int member) { return paths[member][Mean.Count - 1]; }

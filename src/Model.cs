@@ -92,6 +92,7 @@ namespace Bloch
         public SpinRun Run;
         public SpinStyle Members;
         public Gradient Gradient;
+        public bool PinFinal;
         public void SetRun(SpinRun run)
         {
             Run = run;

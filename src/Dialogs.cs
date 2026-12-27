@@ -18,10 +18,10 @@ namespace Bloch
         readonly TextBlock error;
         readonly Button confirm;
 
-        public Form(Window owner, Grid root, string title, string action)
+        public Form(Window owner, Grid root, string title, string action, double width = 420)
         {
             dialog = new Window { Owner = owner, Title = title, WindowStartupLocation = WindowStartupLocation.CenterOwner,
-                SizeToContent = SizeToContent.Height, ResizeMode = ResizeMode.NoResize, Width = 420, ShowInTaskbar = false,
+                SizeToContent = SizeToContent.Height, ResizeMode = ResizeMode.NoResize, Width = width, ShowInTaskbar = false,
                 MaxHeight = SystemParameters.WorkArea.Height, FontFamily = TextElementFont(root), FontSize = 16,
                 Background = (Brush)root.FindResource("Panel"), Foreground = (Brush)root.FindResource("Ink") };
             var box = new StackPanel { Margin = new Thickness(24, 21, 24, 20) };

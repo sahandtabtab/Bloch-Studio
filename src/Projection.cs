@@ -140,6 +140,8 @@ namespace Bloch
             string color = colors.Colors[layer.Color];
             var v = layer.Value(time) * layer.Scale;
             var p = Project(v);
+            if (layer.PinFinal && layer.Run != null)
+                art.Circle(Project(layer.Data.At(layer.Data.Count - 1) * layer.Scale), 7, null, color, 1.8);
             if (projection)
             {
                 var xy = Project(new V(v.X, v.Y, 0));

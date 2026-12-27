@@ -120,7 +120,7 @@ namespace Bloch
             var menu = Ui.Menu(Button("Plots"));
             menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Top;
             var xyz = new MenuItem { Header = "Show X, Y and Z" };
-            xyz.Click += delegate { Edit(f => { f.Plots.Clear(); f.Plots.AddRange(Components); }); };
+            xyz.Click += delegate { if (Editing) curves = false; Edit(f => { f.Plots.Clear(); f.Plots.AddRange(Components); }); };
             menu.Items.Add(xyz);
             menu.Items.Add(new Separator());
             foreach (var channel in Components.Concat(new[] {
@@ -131,6 +131,7 @@ namespace Bloch
                 if (channel.IsDirection()) item.FontFamily = Find<CheckBox>("Angles").FontFamily;
                 if (channel.IsComparison()) item.ToolTip = "Compare the first two visible trajectories";
                 item.Click += delegate {
+                    if (Editing) curves = false;
                     Edit(f => {
                         if (item.IsChecked) f.Plots.Add(channel);
                         else f.Plots.Remove(channel);
@@ -142,6 +143,12 @@ namespace Bloch
             var clear = new MenuItem { Header = "Hide all plots" };
             clear.Click += delegate { if (Scene.Plots.Count > 0) Edit(f => f.Plots.Clear()); };
             menu.Items.Add(clear);
+            if (Editing)
+            {
+                var wave = new MenuItem { Header = "Edit waveforms", IsChecked = curves };
+                wave.Click += delegate { curves = true; Refresh(); };
+                menu.Items.Add(wave);
+            }
             Button("Plots").ContextMenu = menu;
             menu.Closed += delegate { Button("Plots").ContextMenu = null; };
             menu.IsOpen = true;
@@ -160,6 +167,7 @@ namespace Bloch
                         (side == "Left" ? new Thickness(0, 0, 1, 0) : new Thickness(1, 0, 0, 0));
             }
             var l = Scene.Active;
+            RefreshSimulation();
             Text("Title").Text = Scene.Demo ? "Trajectory comparison" : fileName;
             Button("Undo").IsEnabled = undo.Count > 0;
             Button("Redo").IsEnabled = redo.Count > 0;
@@ -208,7 +216,11 @@ namespace Bloch
         void Frame()
         {
             sphere.DrawFrame();
-            if (!presentation) plot.DrawFrame();
+            if (!presentation)
+            {
+                if (ShowWaves) waves.DrawFrame();
+                else plot.DrawFrame();
+            }
             // Text updates trigger a full layout pass. Keep the geometry at display cadence.
             if (watch.IsRunning && !updating && (presentation || watch.ElapsedMilliseconds - lastText < 80)) return;
             lastText = watch.ElapsedMilliseconds;
@@ -238,9 +250,10 @@ namespace Bloch
             Text("Index").Text = exact ? "Sample " + (at + 1) + " of " + l.Data.Count :
                 l.Sampling == Sampling.Linear && Scene.Time > l.Start && Scene.Time < l.End ? "Interpolated · XYZ" :
                 "Holding sample " + (at + 1) + " of " + l.Data.Count;
+            if (l.Run != null) Text("Index").Text = "Spin evolution · " + (at + 1) + " / " + l.Data.Count;
             string time = Scene.Duration < .1 || Scene.Duration > 1000 ? Numbers.Short(Scene.Time) :
                 Scene.Time.ToString("0.00", Numbers.Invariant);
-            Text("Time").Text = "t = " + time + " s";
+            Text("Time").Text = Editing ? "t = " + Numbers.Short(Scene.Time / Seconds[unit]) + " " + Units[unit] : "t = " + time + " s";
             if (Scene.Plots.Any(c => c.IsComparison()))
             {
                 var pair = Scene.Layers.Where(x => x.Visible).Take(2).ToArray();
@@ -280,7 +293,8 @@ namespace Bloch
                 var names = new StackPanel { Opacity = layer.Visible ? 1 : .55 };
                 names.Children.Add(new TextBlock { Text = layer.Name, Foreground = color,
                     FontWeight = FontWeights.Bold, TextTrimming = TextTrimming.CharacterEllipsis });
-                names.Children.Add(new TextBlock { Text = layer.Data.Count + (layer.Data.Count == 1 ? " sample" : " samples"),
+                names.Children.Add(new TextBlock { Text = layer.Run == null ? layer.Data.Count + (layer.Data.Count == 1 ? " sample" : " samples") :
+                    layer.Run.Members.Length == 1 ? "Simulated spin" : layer.Run.Members.Length + " spins · mean",
                     FontSize = 14, Foreground = Palette.Brush(palette.Muted), Margin = new Thickness(0, 2, 0, 0) });
                 var select = new Button { Content = names, HorizontalContentAlignment = HorizontalAlignment.Stretch,
                     Padding = new Thickness(10, 6, 2, 6), ToolTip = layer.Name };

@@ -212,6 +212,36 @@ namespace Bloch
             DialogCheck(owner, "Reload trajectory", "reload", true);
             editor.OpenFile(csv, true);
             Check(editor.Scene.Keys.Count == 5, "reload keeps camera track");
+            click("Simulate");
+            Check(editor.Scene.Layers.Count == 2 && editor.Scene.Active.Run != null, "simulation overlay on imported data");
+            Action<string, int> choose = (key, i) => {
+                click(key);
+                var popup = ((Button)editor.Root.FindName(key)).ContextMenu;
+                popup.IsOpen = false;
+                ((MenuItem)popup.Items[i]).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            };
+            choose("Presets", 3);
+            PlayFor(450);
+            Check(editor.Scene.Active.Run.Members.Length == 41, "background ensemble completes");
+            var original = editor.Scene.Active.Run;
+            var wave = (WaveView)((Grid)editor.Root.FindName("WaveGrid")).Children[0];
+            wave.Update(new Point(100, 2), false);
+            wave.Update(new Point(184, 5), false);
+            PlayFor(220);
+            Check(editor.Scene.Active.Run == original && ((TextBlock)editor.Root.FindName("FinalValue")).Text.StartsWith("Preview"),
+                "live preview isolated from saved result");
+            wave.Update(new Point(227, 9), true);
+            PlayFor(450);
+            Check(!editor.Scene.Active.Run.Preview && editor.Scene.Active.Run != original &&
+                editor.Scene.Active.Run.Members.Length == 41, "full ensemble after a drag");
+            click("Undo");
+            Check(editor.Scene.Active.Run == original, "one gesture one undo");
+            choose("WaveTool", 2);
+            Check(wave.Tool == PenTool.Pulse, "pulse tool");
+            click("Pin");
+            Check(editor.Scene.Active.PinFinal, "pin final magnetization");
+            click("SwitchPanel");
+            Check(((Grid)editor.Root.FindName("Plot")).Visibility == Visibility.Visible, "switch to synchronized plots");
             owner.Hide();
         }
     }

@@ -70,9 +70,9 @@ namespace Bloch
             int offset = First.Length == 4 ? 1 : 0;
             Columns = new[] { offset - 1, offset, offset + 1, offset + 2 };
             string[] names = First.Select(x => x.ToLowerInvariant().Replace("_", "")).ToArray();
-            int xCol = Array.FindIndex(names, x => x == "x" || x == "mx");
-            int yCol = Array.FindIndex(names, x => x == "y" || x == "my");
-            int zCol = Array.FindIndex(names, x => x == "z" || x == "mz");
+            int xCol = Array.FindIndex(names, x => x == "x" || x == "mx" || x == "bx" || x == "ux");
+            int yCol = Array.FindIndex(names, x => x == "y" || x == "my" || x == "by" || x == "uy");
+            int zCol = Array.FindIndex(names, x => x == "z" || x == "mz" || x == "bz" || x == "uz");
             if (Math.Min(xCol, Math.Min(yCol, zCol)) >= 0)
             {
                 Header = true;
