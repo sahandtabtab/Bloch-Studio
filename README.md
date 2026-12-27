@@ -2,11 +2,13 @@
 
 Make a Bloch-sphere figure or animation from measured or simulated XYZ trajectories. Overlay datasets with different time grids, inspect the vector components and export the result offline.
 
+**Bloch Studio requires Windows with .NET Framework 4.8 or newer.** The framework must be installed on each PC where you run the app.
+
 ![The editor with a synthetic comparison and the X component over time](docs/editor.png)
 
 ## Run the Windows app
 
-Copy **`dist/BlochStudio.exe`** to a Windows PC with .NET Framework 4.8 or newer and double-click it. Only the executable is needed. The app uses Windows desktop libraries and system fonts. It has no installer, package downloads, server or Blender dependency. The executable is unsigned.
+Copy **`dist/BlochStudio.exe`** to the PC and double-click it. This is the only file you need to copy. The app uses Windows desktop libraries and system fonts. It has no installer, package downloads, server or Blender dependency. The executable is unsigned.
 
 If you have the source checkout, [build it locally](#build-and-check) to create the executable. Build outputs are excluded from Git.
 
