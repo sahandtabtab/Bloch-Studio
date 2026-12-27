@@ -86,7 +86,7 @@ namespace Bloch
                 Button("Loop").Background = Palette.Brush(Scene.Loop ? palette.Hover : palette.Panel);
             });
             Click("Speed", () => Ui.Options(Button("Speed"), Speeds.Select(Times).ToArray(), Array.IndexOf(Speeds, Scene.Speed), i => {
-                bool running = timer.IsEnabled;
+                bool running = watch.IsRunning;
                 Stop();
                 Scene.Speed = Speeds[i];
                 Ui.SelectText(Button("Speed"), Times(Scene.Speed));
@@ -173,6 +173,16 @@ namespace Bloch
 
         void Frame()
         {
+            sphere.InvalidateVisual();
+            if (!presentation) plot.InvalidateVisual();
+            // Text updates trigger a full layout pass. Keep the geometry at display cadence.
+            if (watch.IsRunning && (presentation || watch.ElapsedMilliseconds - lastText < 50)) return;
+            lastText = watch.ElapsedMilliseconds;
+            UpdateReadouts();
+        }
+
+        void UpdateReadouts()
+        {
             if (Scene.Keys.Count > 0) Button("Zoom").Content = ZoomLabel(Scene.View);
             var l = Scene.Active;
             var v = l.Value(Scene.Time);
@@ -204,8 +214,6 @@ namespace Bloch
                 }
             }
             else Button("Channel").ToolTip = "Choose a component or compare two trajectories";
-            sphere.InvalidateVisual();
-            plot.InvalidateVisual();
         }
 
         void LayerList()

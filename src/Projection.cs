@@ -88,20 +88,24 @@ namespace Bloch
             if (dir == Z) Label(Center - displacement * length, "|1⟩");
         }
 
-        void Trace(Layer layer, double time)
+        internal static void Bounds(Layer layer, double time, out int start, out int last)
         {
             var data = layer.Data;
             double now = layer.Local(time);
-            var color = colors.Colors[layer.Color];
-            int last = layer.Trail == Trail.Entire ? data.Count - 1 : data.Index(now);
-            int start = 0;
+            last = layer.Trail == Trail.Entire ? data.Count - 1 : data.Index(now);
+            start = 0;
             if (layer.Trail == Trail.Recent)
             {
                 double cutoff = now - (data.End - data.Start) * .2;
                 start = data.Index(cutoff);
                 if (start < last && data.Time(start) < cutoff) start++;
             }
-            if (layer.Trail == Trail.None) return;
+        }
+
+        internal void Trace(Layer layer, int start, int last, double? time)
+        {
+            var color = colors.Colors[layer.Color];
+            var data = layer.Data;
             if (layer.Stroke == Stroke.Points)
             {
                 for (int i = start; i <= last; ++i)
@@ -109,15 +113,16 @@ namespace Bloch
             }
             else
             {
-                var points = new List<Point>(last - start + 2);
-                for (int i = start; i <= last; ++i) points.Add(Project(data.At(i) * layer.Scale));
-                if (layer.Trail != Trail.Entire && layer.Sampling == Sampling.Linear && now > data.Time(last))
-                    points.Add(Project(layer.Value(time) * layer.Scale));
+                bool interpolate = time.HasValue && layer.Trail != Trail.Entire &&
+                    layer.Sampling == Sampling.Linear && layer.Local(time.Value) > data.Time(last);
+                var points = new Point[last - start + (interpolate ? 2 : 1)];
+                for (int i = start; i <= last; ++i) points[i - start] = Project(data.At(i) * layer.Scale);
+                if (interpolate) points[points.Length - 1] = Project(layer.Value(time.Value) * layer.Scale);
                 art.Path(points, color, 2.65 * layer.Width, layer.Stroke == Stroke.Dashed);
             }
         }
 
-        void Marker(Layer layer, double time, bool projection)
+        internal void Marker(Layer layer, double time, bool projection)
         {
             string color = colors.Colors[layer.Color];
             var v = layer.Value(time) * layer.Scale;
@@ -132,10 +137,9 @@ namespace Bloch
             if (layer.Tip || (layer.Arrow && (Center - p).Length < .001)) art.Circle(p, 4 * layer.Width, color);
         }
 
-        public static Artwork Compose(Figure f, bool transparent = false)
+        internal static Artwork Background(Figure f, Palette colors, bool transparent)
         {
             var art = new Artwork(Size, Size);
-            var colors = new Palette(f.Dark);
             var lens = new Projection(f.View, colors, art);
             if (!transparent)
                 art.Path(new[] { new Point(), new Point(Size, 0), new Point(Size, Size), new Point(0, Size) },
@@ -154,7 +158,20 @@ namespace Bloch
                 lens.Axis(X, "x", labels);
                 lens.Axis(Y, "y", labels);
             }
-            foreach (var l in f.Layers.Where(l => l.Visible)) lens.Trace(l, f.Time);
+            return art;
+        }
+
+        public static Artwork Compose(Figure f, bool transparent = false)
+        {
+            var colors = new Palette(f.Dark);
+            var art = Background(f, colors, transparent);
+            var lens = new Projection(f.View, colors, art);
+            foreach (var l in f.Layers.Where(l => l.Visible && l.Trail != Trail.None))
+            {
+                int start, last;
+                Bounds(l, f.Time, out start, out last);
+                lens.Trace(l, start, last, f.Time);
+            }
             foreach (var l in f.Layers.Where(l => l.Visible)) lens.Marker(l, f.Time, f.Projection);
             return art;
         }

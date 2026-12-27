@@ -4,6 +4,7 @@ using System.IO.Compression;
 using System.Linq;
 using System.Text;
 using System.Windows;
+using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Xml.Linq;
 using V = System.Windows.Media.Media3D.Vector3D;
@@ -15,6 +16,7 @@ namespace Bloch
         static partial void GraphicsChecks()
         {
             var f = Bloch.Example.Create();
+            PreviewCheck(f.Copy());
             var p = new Palette(false);
             var sample = f.Active.Value(f.Time);
             foreach (var cam in new[] { Camera.Home, new Camera(0, 0, 1), new Camera(-2, Math.PI / 2, 1.6) })
@@ -102,6 +104,28 @@ namespace Bloch
             try { Project.WriteFile(path, output => clip.Write(output, n => { throw new OperationCanceledException(); })); }
             catch (OperationCanceledException) { }
             Check(File.ReadAllText(path) == "intact", "cancel preserves previous output");
+        }
+
+        static void PreviewCheck(Figure f)
+        {
+            var preview = new SpherePreview(f);
+            foreach (var frame in new[] { 0.0, 511.5, 512.0, 512.5, 600.0, 210.0 })
+            {
+                f.Seek(frame / 60.0);
+                var visual = new DrawingVisual();
+                using (var dc = visual.RenderOpen()) preview.Draw(dc);
+                var actual = new RenderTargetBitmap(640, 640, 96, 96, PixelFormats.Pbgra32);
+                actual.Render(visual);
+                var expected = Export.Render(Projection.Compose(f), 640);
+                var a = new int[640 * 640];
+                var b = new int[a.Length];
+                actual.CopyPixels(a, 640 * 4, 0);
+                expected.CopyPixels(b, 640 * 4, 0);
+                // A rounded join split between two commands can change antialiasing at the seam.
+                int different = 0;
+                for (int i = 0; i < a.Length; i++) if (a[i] != b[i]) different++;
+                Check(different < 32, "preview and export agree at sample " + frame + " (" + different + " pixels)");
+            }
         }
     }
 }

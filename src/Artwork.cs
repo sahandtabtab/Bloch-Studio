@@ -96,7 +96,15 @@ namespace Bloch
             Marks.Add(new Mark { Points = new[] { p }, Text = text, Size = size, Fill = fill, Italic = italic });
         }
 
-        public void Draw(DrawingContext dc)
+        public DrawingGroup Drawing(Dictionary<string, FormattedText> axisLabels = null)
+        {
+            var group = new DrawingGroup();
+            using (var dc = group.Open()) Draw(dc, axisLabels);
+            group.Freeze();
+            return group;
+        }
+
+        public void Draw(DrawingContext dc, Dictionary<string, FormattedText> axisLabels = null)
         {
             var colors = new Dictionary<string, Brush>();
             Func<string, Brush> brush = hex => {
@@ -110,7 +118,9 @@ namespace Bloch
                 var p = item.Points;
                 if (item.Text != null)
                 {
-                    var text = item.Label();
+                    FormattedText text;
+                    if (axisLabels == null) text = item.Label();
+                    else if (!axisLabels.TryGetValue(item.Text, out text)) axisLabels[item.Text] = text = item.Label();
                     dc.DrawText(text, item.TopLeft(text));
                     continue;
                 }

@@ -9,7 +9,13 @@ namespace Bloch
 {
     sealed class SphereView : FrameworkElement
     {
-        public Figure Figure { get; set; }
+        Figure figure;
+        SpherePreview preview;
+        public Figure Figure
+        {
+            get { return figure; }
+            set { figure = value; preview = new SpherePreview(value); }
+        }
         public Action<Camera> MoveCamera { get; set; }
         public Action BeginDrag { get; set; }
         Point anchor;
@@ -51,10 +57,88 @@ namespace Bloch
             dc.PushTransform(new TranslateTransform((ActualWidth - size) / 2, (ActualHeight - size) / 2));
             dc.PushTransform(new ScaleTransform(scale, scale));
             dc.PushClip(new RectangleGeometry(new Rect(0, 0, Projection.Size, Projection.Size)));
-            Projection.Compose(Figure).Draw(dc);
+            preview.Draw(dc);
             dc.Pop();
             dc.Pop();
             dc.Pop();
+        }
+    }
+
+    // The editor replaces this cache on edits. Only time and camera change during playback.
+    sealed class SpherePreview
+    {
+        const int BlockSize = 512;
+        readonly Figure scene;
+        readonly Palette colors;
+        readonly Dictionary<Layer, Dictionary<int, DrawingGroup>> paths =
+            new Dictionary<Layer, Dictionary<int, DrawingGroup>>();
+        readonly Dictionary<string, FormattedText> labels = new Dictionary<string, FormattedText>();
+        Camera view;
+        DrawingGroup background;
+
+        public SpherePreview(Figure scene)
+        {
+            this.scene = scene;
+            colors = new Palette(scene.Dark);
+        }
+
+        public void Draw(DrawingContext dc)
+        {
+            bool moved = background == null || view.Yaw != scene.View.Yaw ||
+                view.Pitch != scene.View.Pitch || view.Zoom != scene.View.Zoom;
+            if (moved)
+            {
+                view = scene.View;
+                paths.Clear();
+                background = Projection.Background(scene, colors, false).Drawing(labels);
+            }
+            dc.DrawDrawing(background);
+            foreach (var l in scene.Layers)
+            {
+                if (!l.Visible || l.Trail == Trail.None) continue;
+                int start, last;
+                Projection.Bounds(l, scene.Time, out start, out last);
+                // Keep dashed paths continuous. Adjacent solid blocks share their boundary vertex.
+                if (moved || l.Stroke == Stroke.Dashed)
+                {
+                    Part(l, start, last, scene.Time).Draw(dc);
+                    continue;
+                }
+                int overlap = l.Stroke == Stroke.Points ? 0 : 1;
+                int end = last + 1 - overlap;
+                while (start < end)
+                {
+                    int next = Math.Min(end, start + BlockSize - start % BlockSize);
+                    if (next - start == BlockSize || (start % BlockSize == 0 && l.Trail == Trail.Entire))
+                    {
+                        Dictionary<int, DrawingGroup> blocks;
+                        if (!paths.TryGetValue(l, out blocks)) paths[l] = blocks = new Dictionary<int, DrawingGroup>();
+                        DrawingGroup block;
+                        if (!blocks.TryGetValue(start, out block))
+                            blocks[start] = block = Part(l, start, next - 1 + overlap, null).Drawing();
+                        dc.DrawDrawing(block);
+                    }
+                    else
+                    {
+                        Part(l, start, next - 1 + overlap, next == end ? (double?)scene.Time : null).Draw(dc);
+                        if (next == end) { start = last + 1; break; }
+                    }
+                    start = next;
+                }
+                if (start == last && l.Sampling == Sampling.Linear && l.Trail != Trail.Entire)
+                    Part(l, start, last, scene.Time).Draw(dc);
+            }
+            var live = new Artwork(Projection.Size, Projection.Size);
+            var lens = new Projection(view, colors, live);
+            foreach (var l in scene.Layers) if (l.Visible) lens.Marker(l, scene.Time, scene.Projection);
+            live.Draw(dc);
+        }
+
+        Artwork Part(Layer layer, int first, int last, double? time)
+        {
+            var part = new Artwork(Projection.Size, Projection.Size);
+            new Projection(view, colors, part).Trace(layer, first, last, time);
+            return part;
         }
     }
 

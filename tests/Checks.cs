@@ -100,6 +100,11 @@ namespace Bloch
             try
             {
                 Thread.CurrentThread.CurrentCulture = CultureInfo.GetCultureInfo("de-DE");
+                if (args.Length == 1 && args[0] == "--benchmark")
+                {
+                    Benchmark();
+                    return 0;
+                }
                 if (args.Length == 1 && args[0] == "--windows")
                 {
                     WindowChecks();

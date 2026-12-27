@@ -35,6 +35,16 @@ namespace Bloch
                 ShowInTaskbar = false, ShowActivated = false, WindowStartupLocation = WindowStartupLocation.Manual };
             var editor = new Editor(owner, Bloch.Example.Create());
             owner.Show();
+            var play = (Button)editor.Root.FindName("Play");
+            var before = editor.Scene.Time;
+            var pump = new DispatcherFrame();
+            var pause = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(550) };
+            pause.Tick += delegate { pause.Stop(); pump.Continue = false; };
+            play.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            pause.Start();
+            Dispatcher.PushFrame(pump);
+            play.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(editor.Scene.Time > before && editor.Scene.Time < editor.Scene.End, "display-synchronized playback");
             string csv = Path.GetFullPath("out/trial.csv");
             File.WriteAllText(csv, "time,x,y,z\n0,1,0,0\n.2,0,0,1\n.5,0,1,0\n");
             DialogCheck(owner, "Import trajectory", "import", true);

@@ -6,7 +6,7 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
-using System.Windows.Threading;
+using System.Windows.Media;
 
 namespace Bloch
 {
@@ -18,8 +18,9 @@ namespace Bloch
         readonly SphereView sphere = new SphereView();
         readonly PlotView plot = new PlotView();
         readonly List<Figure> undo = new List<Figure>(), redo = new List<Figure>();
-        readonly DispatcherTimer timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
         readonly Stopwatch watch = new Stopwatch();
+        TimeSpan lastRender;
+        long lastText;
         Palette palette;
         double playStart;
         bool dirty, presentation, updating;
@@ -43,16 +44,6 @@ namespace Bloch
             sphere.BeginDrag = delegate { Root.Focus(); };
             sphere.MoveCamera = SetCamera;
             plot.Scrub = Seek;
-            timer.Tick += (s, e) => {
-                double time = playStart + watch.Elapsed.TotalSeconds * Scene.Speed;
-                if (time >= Scene.End)
-                {
-                    if (!Scene.Loop || Scene.Duration <= 0) { Stop(); time = Scene.End; }
-                    else time = Scene.Start + (time - Scene.Start) % Scene.Duration;
-                }
-                Scene.Seek(time);
-                Frame();
-            };
             if (window != null)
             {
                 window.Content = Root;
@@ -200,19 +191,37 @@ namespace Bloch
 
         void Play()
         {
-            if (timer.IsEnabled || Scene.Duration <= 0) { Stop(); return; }
+            if (watch.IsRunning || Scene.Duration <= 0) { Stop(); return; }
             if (Scene.Time >= Scene.End) Scene.Seek(Scene.Start);
             playStart = Scene.Time;
+            lastRender = TimeSpan.MinValue;
+            lastText = -100;
             watch.Restart();
-            timer.Start();
+            CompositionTarget.Rendering += Playback;
             Ui.ButtonText(Button("Play"), "Pause");
+        }
+
+        void Playback(object sender, EventArgs args)
+        {
+            var timestamp = ((RenderingEventArgs)args).RenderingTime;
+            if (timestamp == lastRender || !watch.IsRunning) return;
+            lastRender = timestamp;
+            double time = playStart + watch.Elapsed.TotalSeconds * Scene.Speed;
+            if (time >= Scene.End)
+            {
+                if (!Scene.Loop || Scene.Duration <= 0) { Seek(Scene.End); return; }
+                time = Scene.Start + (time - Scene.Start) % Scene.Duration;
+            }
+            Scene.Seek(time);
+            Frame();
         }
 
         void Stop()
         {
-            if (!timer.IsEnabled) return;
-            timer.Stop();
+            if (!watch.IsRunning) return;
+            CompositionTarget.Rendering -= Playback;
             watch.Stop();
+            UpdateReadouts();
             Ui.ButtonText(Button("Play"), "Play");
         }
 
@@ -222,6 +231,7 @@ namespace Bloch
             foreach (string id in new[] { "Left", "Right", "TopBar", "Timeline", "Legend", "ViewBar" })
                 Find<FrameworkElement>(id).Visibility = presentation ? Visibility.Collapsed : Visibility.Visible;
             sphere.ToolTip = presentation ? null : "Drag to orbit · Scroll to zoom · Double-click to reset";
+            if (!presentation) Frame();
             Root.Focus();
         }
 
