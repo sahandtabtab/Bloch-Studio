@@ -35,8 +35,7 @@ namespace Bloch
             alpha.CopyPixels(new Int32Rect(1, 650, 1, 1), pixel, 4, 0);
             Check(alpha.PixelHeight == 1013 && pixel[3] == 0, "transparent plot background");
 
-            f.Speed = 10;
-            var animation = new Animation(f, 640, 5, true, false, true);
+            var animation = new Animation(f, 640, new FramePlan(MovieFormat.Gif, 1, 5), false, true);
             Project.WriteFile(Path.GetFullPath("out/panels.gif"), s => animation.Write(s, i => { }));
             using (var file = File.OpenRead("out/panels.gif"))
             {
@@ -47,7 +46,7 @@ namespace Bloch
             }
             using (var stream = new MemoryStream())
             {
-                new Animation(f, 640, 4, false, true, true).Write(stream, i => { });
+                new Animation(f, 640, new FramePlan(MovieFormat.PngSequence, 1, 4), true, true).Write(stream, i => { });
                 stream.Position = 0;
                 using (var zip = new ZipArchive(stream, ZipArchiveMode.Read))
                 using (var frame = new MemoryStream())

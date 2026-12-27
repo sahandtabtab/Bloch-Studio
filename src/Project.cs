@@ -18,12 +18,15 @@ namespace Bloch
         public static void Save(Figure f, Stream output)
         {
             f.Validate();
+            // Older v1 readers expect a multiplier. New readers use the explicit runtime.
+            double legacyRate = f.Duration > 0 ? Numbers.Clamp(f.Duration / f.PlaybackSeconds, .001, 10000) : 1;
             var root = new XElement("bloch", Attr("version", 1), Attr("time", f.Time), Attr("selected", f.Selected),
-                Attr("speed", f.Speed), Attr("loop", f.Loop), Attr("channel", f.Plots.Count > 0 ? f.Plots[0] : Channel.Z),
+                Attr("speed", legacyRate), Attr("loop", f.Loop), Attr("channel", f.Plots.Count > 0 ? f.Plots[0] : Channel.Z),
                 Attr("plots", string.Join(",", f.Plots)),
                 Attr("dark", f.Dark), Attr("axes", f.Axes), Attr("labels", f.Labels), Attr("equator", f.Equator),
                 Attr("grid", f.Grid), Attr("projection", f.Projection),
                 Attr("yaw", f.View.Yaw), Attr("pitch", f.View.Pitch), Attr("zoom", f.View.Zoom), Attr("ease", f.Ease));
+            if (f.RunSeconds.HasValue) root.Add(Attr("playSeconds", f.RunSeconds.Value));
             foreach (var key in f.Keys)
                 root.Add(new XElement("camera", Attr("time", key.Key), Attr("yaw", key.Value.Yaw),
                     Attr("pitch", key.Value.Pitch), Attr("zoom", key.Value.Zoom)));
@@ -70,7 +73,7 @@ namespace Bloch
                 throw new InvalidDataException("Expected a version 1 Bloch Studio project.");
 
             var f = new Figure {
-                Time = Number(root, "time"), Selected = Integer(root, "selected"), Speed = Number(root, "speed"),
+                Time = Number(root, "time"), Selected = Integer(root, "selected"),
                 Loop = Bool(root, "loop"), Dark = Bool(root, "dark"),
                 Ease = root.Attribute("ease") == null || Bool(root, "ease"),
                 Axes = Bool(root, "axes"), Labels = Bool(root, "labels"), Equator = Bool(root, "equator"),
@@ -105,6 +108,12 @@ namespace Bloch
                     Arrow = Bool(node, "arrow"), Tip = Bool(node, "tip"), Scale = Number(node, "scale"),
                     Data = data.Map(false, new[] { 0, 1, 2, 3 }, 0)
                 });
+            }
+            if (root.Attribute("playSeconds") != null) f.RunSeconds = Number(root, "playSeconds");
+            else
+            {
+                double speed = Numbers.Range(Number(root, "speed"), .001, 10000, "Speed");
+                if (speed != 1 && f.Layers.Count > 0 && f.Duration > 0) f.RunSeconds = f.Duration / speed;
             }
             f.Validate();
             return f;

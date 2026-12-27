@@ -157,7 +157,10 @@ namespace Bloch
         public double End { get { return Layers.Max(x => x.End); } }
         public double Duration { get { return End - Start; } }
         public List<Channel> Plots = new List<Channel>();
-        public double Speed = 1;
+        // Duration describes the scientific time axis. PlaybackSeconds is wall time.
+        // A null override follows the source range as layers are added or shifted.
+        public double? RunSeconds;
+        public double PlaybackSeconds { get { return Duration == 0 ? 0 : RunSeconds ?? Duration; } }
         public bool Loop = true;
         public void Seek(double t)
         {
@@ -214,7 +217,8 @@ namespace Bloch
                 key.Value.Validate();
             }
             Numbers.Range(Time, Start, End, "Playhead");
-            Numbers.Range(Speed, .001, 10000, "Speed");
+            if (RunSeconds.HasValue && (!(RunSeconds.Value > 0) || double.IsInfinity(RunSeconds.Value)))
+                throw new InvalidDataException("Duration must be a positive number of seconds.");
         }
 
         public static double Measure(Channel c, V a, V b)

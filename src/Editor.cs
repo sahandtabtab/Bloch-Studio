@@ -110,7 +110,7 @@ namespace Bloch
         void ChangeFigure(Figure next)
         {
             bool retime = next.Time != Scene.Time || next.Start != Scene.Start || next.End != Scene.End ||
-                next.Speed != Scene.Speed;
+                next.PlaybackSeconds != Scene.PlaybackSeconds;
             if (next.Duration <= 0) Stop();
             if (next.Keys.Count != Scene.Keys.Count || !next.Keys.SequenceEqual(Scene.Keys)) manualCamera = false;
             Scene = next;
@@ -239,12 +239,20 @@ namespace Bloch
             if (stamp == lastRender || !Playing) return;
             if (plot.IsMouseCaptured) { Anchor(); return; }
             lastRender = stamp;
-            double time = playStart + clock.Advance(watch.Elapsed.TotalSeconds) * Scene.Speed;
-            if (time >= Scene.End)
+            double seconds = Scene.PlaybackSeconds;
+            double span = Scene.Duration, start = Scene.Start;
+            double elapsed = watch.Elapsed.TotalSeconds;
+            double remaining = seconds * ((Scene.End - playStart) / span);
+            if (!Scene.Loop && elapsed >= remaining)
             {
-                if (!Scene.Loop || Scene.Duration <= 0) { Stop(); Seek(Scene.End); return; }
-                time = Scene.Start + (time - Scene.Start) % Scene.Duration;
+                Stop();
+                Seek(Scene.End);
+                return;
             }
+            double shown = clock.Advance(elapsed);
+            double time = Scene.Loop && shown >= remaining ?
+                start + ((shown - remaining) % seconds) / seconds * span :
+                Math.Min(Scene.End, playStart + shown / seconds * span);
             if (manualCamera) Scene.Time = time;
             else Scene.Seek(time);
             Frame();

@@ -55,8 +55,7 @@ namespace Bloch
                 Check(frame.PixelWidth == 300 && pixel[3] == 0, "transparent PNG");
             }
             f.Orbit();
-            f.Speed = 2;
-            var clip = new Animation(f, 240, 5, true, false);
+            var clip = new Animation(f, 240, new FramePlan(MovieFormat.Gif, f.PlaybackSeconds, 5), false);
             int count = 0;
             Project.WriteFile(Path.GetFullPath("out/example.gif"), s => clip.Write(s, n => count = n));
             using (var gif = File.OpenRead("out/example.gif"))
@@ -76,18 +75,16 @@ namespace Bloch
                     flat[i * 4 + 2] == 250), "GIF preserves the paper color without dithering");
             }
             Near(f.Time, f.Start, "export leaves playhead intact");
-            Invalid(() => new Animation(f, 120, 30, true, false));
-            f.Speed = 1;
+            Invalid(() => new FramePlan(MovieFormat.Gif, 5, 51));
             f.Layers.Clear();
             f.Layers.Add(new Layer { Name = "Test", Data = Read("0,0,1\n0,0,-1", 15) });
-            var longClip = new Animation(f, 128, 60, false, true);
+            var longClip = new Animation(f, 128, new FramePlan(MovieFormat.PngSequence, 15, 60), true);
             Check(longClip.Count == 900, "15 s at 60 fps");
             Near(longClip.Time(42), .7, "sample boundary");
             Near(longClip.Time(899), 899.0 / 60, "right boundary excluded");
-            f.Speed = 10;
             using (var stream = new MemoryStream())
             {
-                new Animation(f, 128, 2, false, true).Write(stream, n => { });
+                new Animation(f, 128, new FramePlan(MovieFormat.PngSequence, 1.5, 2), true).Write(stream, n => { });
                 stream.Position = 0;
                 using (var zip = new ZipArchive(stream, ZipArchiveMode.Read))
                 {

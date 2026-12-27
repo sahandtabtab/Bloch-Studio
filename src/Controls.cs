@@ -14,7 +14,6 @@ namespace Bloch
         static readonly string[] Modes = { "Hold samples", "Linear XYZ" };
         static readonly Channel[] Components = { Channel.X, Channel.Y, Channel.Z };
         static readonly double[] Weights = { .5, .75, 1, 1.25, 1.5, 2, 3 };
-        static readonly double[] Speeds = { .01, .1, .25, .5, 1, 2, 4, 10, 100 };
         static readonly string[] ColorNames = { "Blue", "Amber", "Violet", "Teal", "Rose", "Slate" };
         readonly TextBlock[] values = new TextBlock[4];
 
@@ -24,7 +23,7 @@ namespace Bloch
             box.Click += delegate { bool value = box.IsChecked == true; Edit(f => change(f, value)); };
         }
 
-        void Field(string id, Action<Layer, string> update)
+        void Field(string id, Action<Figure, string> update)
         {
             var box = Find<TextBox>(id);
             string original = "";
@@ -37,7 +36,7 @@ namespace Bloch
                 if (updating || box.Text == original) return;
                 var text = box.Text.Trim();
                 box.Text = original;
-                Try(() => Edit(f => update(f.Active, text)));
+                Try(() => Edit(f => update(f, text)));
             };
         }
 
@@ -84,13 +83,7 @@ namespace Bloch
                 Button("Loop").Foreground = Palette.Brush(Scene.Loop ? palette.Accent : palette.Muted);
                 Button("Loop").Background = Palette.Brush(Scene.Loop ? palette.Hover : palette.Panel);
             });
-            Click("Speed", () => Ui.Options(Button("Speed"), Speeds.Select(Times).ToArray(), Array.IndexOf(Speeds, Scene.Speed), i => {
-                bool running = watch.IsRunning;
-                Stop();
-                Scene.Speed = Speeds[i];
-                Ui.SelectText(Button("Speed"), Times(Scene.Speed));
-                if (running) Play();
-            }));
+            Field("Duration", (f, text) => f.RunSeconds = Numbers.Read(text, "Duration"));
             Click("Plots", PlotOptions);
             Click("Trail", () => Ui.Options(Button("Trail"), Trails, (int)Scene.Active.Trail,
                 i => Edit(f => f.Active.Trail = (Trail)i)));
@@ -106,9 +99,9 @@ namespace Bloch
             Toggle("Projection", (f, yes) => f.Projection = yes);
             Toggle("Arrow", (f, yes) => f.Active.Arrow = yes);
             Toggle("Tip", (f, yes) => f.Active.Tip = yes);
-            Field("Name", (l, text) => l.Name = text);
-            Field("Scale", (l, text) => l.Scale = Numbers.Read(text, "Scale"));
-            Field("Offset", (l, text) => l.Offset = Numbers.Read(text, "Offset"));
+            Field("Name", (f, text) => f.Active.Name = text);
+            Field("Scale", (f, text) => f.Active.Scale = Numbers.Read(text, "Scale"));
+            Field("Offset", (f, text) => f.Active.Offset = Numbers.Read(text, "Offset"));
 
             for (int i = 0; i < values.Length; i++)
             {
@@ -175,7 +168,9 @@ namespace Bloch
             Ui.SelectText(Button("Trail"), Trails[(int)l.Trail]);
             Ui.SelectText(Button("Width"), Times(l.Width));
             Ui.SelectText(Button("Sampling"), Modes[(int)l.Sampling]);
-            Ui.SelectText(Button("Speed"), Times(Scene.Speed));
+            var duration = Find<TextBox>("Duration");
+            duration.IsEnabled = Scene.Duration > 0;
+            duration.Text = duration.IsEnabled ? Numbers.Exact(Scene.PlaybackSeconds) : "—";
             SizeTimeline();
             Ui.SelectText(Button("Plots"), Scene.Plots.Count == 0 ? "Plots" : "Plots · " + Scene.Plots.Count);
             Button("Plots").Foreground = Palette.Brush(Scene.Plots.Count == 0 ? palette.Ink : palette.Accent);
@@ -237,7 +232,7 @@ namespace Bloch
                 "Holding sample " + (at + 1) + " of " + l.Data.Count;
             string time = Scene.Duration < .1 || Scene.Duration > 1000 ? Numbers.Short(Scene.Time) :
                 Scene.Time.ToString("0.00", Numbers.Invariant);
-            Text("Time").Text = time + " / " + Numbers.Short(Scene.End) + " s";
+            Text("Time").Text = "t = " + time + " s";
             if (Scene.Plots.Any(c => c >= Channel.Separation))
             {
                 var pair = Scene.Layers.Where(x => x.Visible).Take(2).ToArray();

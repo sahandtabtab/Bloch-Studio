@@ -8,46 +8,52 @@ using System.Windows.Media.Imaging;
 
 namespace Bloch
 {
-    // A fixed-rate clip includes its first frame and excludes its right boundary.
     sealed class Animation
     {
         readonly Figure scene;
-        readonly double start;
-        readonly int pixels, fps;
-        readonly bool gif, transparent, includePlots;
-        public readonly int Count;
+        readonly double start, span;
+        readonly int pixels;
+        readonly bool transparent, includePlots;
+        readonly FramePlan plan;
+        public int Count { get { return plan.Count; } }
 
-        public Animation(Figure source, int pixels, int fps, bool gif, bool transparent, bool includePlots = false)
+        public Animation(Figure source, int pixels, FramePlan plan, bool transparent,
+            bool includePlots = false, bool interpolate = true)
         {
             if (source.Duration <= 0) throw new InvalidDataException("Import multiple samples to export an animation.");
             scene = source.Copy();
+            this.plan = plan;
             this.pixels = pixels;
-            this.fps = fps;
-            this.gif = gif;
-            this.transparent = transparent && !gif;
+            this.transparent = transparent && plan.Format == MovieFormat.PngSequence;
             this.includePlots = includePlots;
-            Numbers.Range(fps, 1, gif ? 50 : 120, "Frames per second");
-            if (gif && 100 % fps != 0)
-                throw new InvalidDataException("Choose a GIF rate of 1, 2, 4, 5, 10, 20, 25 or 50 fps for exact frame delays.");
-            Numbers.Range(pixels, 64, gif ? 1600 : 4096, "Animation width");
+            Numbers.Range(pixels, 64, plan.Format == MovieFormat.Gif ? 1600 : 4096, "Animation width");
             start = source.Start;
-            double frames = source.Duration / source.Speed * fps;
-            // Round off binary noise at whole-frame boundaries before rounding a partial frame up.
-            Count = (int)Numbers.Range(Math.Max(1, Math.Ceiling(frames - 1e-9)), 1, 100000, "Frame count");
+            span = source.Duration;
+            // Only the render copy is resampled. Keep point-only measurements discrete.
+            if (interpolate)
+                foreach (var layer in scene.Layers)
+                    if (layer.Arrow || layer.Tip || layer.Stroke != Stroke.Points) layer.Sampling = Sampling.Linear;
         }
 
-        public double Time(int index) { return start + index * scene.Speed / fps; }
+        public double Time(int index) { return start + span * plan.Fraction(index); }
+
+        internal Figure Sample(int index)
+        {
+            scene.Seek(Time(index));
+            return scene;
+        }
 
         public void Write(Stream output, Action<int> progress)
         {
             var page = new ExportPage(scene, transparent, includePlots);
-            if (gif)
+            if (plan.Format == MovieFormat.Gif)
             {
-                var stream = new GifStream(output, pixels, page.PixelHeight(pixels), 100 / fps, scene.Loop, new Palette(scene.Dark));
+                var stream = new GifStream(output, pixels, page.PixelHeight(pixels), scene.Loop, new Palette(scene.Dark));
                 for (int i = 0; i < Count; i++)
                 {
-                    scene.Seek(Time(i));
-                    stream.Frame(Export.Render(page, pixels));
+                    Sample(i);
+                    ushort delay = checked((ushort)((plan.Ticks(i + 1) - plan.Ticks(i)) / 100000));
+                    stream.Frame(Export.Render(page, pixels), delay);
                     progress(i + 1);
                 }
                 stream.End();
@@ -58,7 +64,7 @@ namespace Bloch
                 {
                     for (int i = 0; i < Count; i++)
                     {
-                        scene.Seek(Time(i));
+                        Sample(i);
                         var file = zip.CreateEntry("frame_" + i.ToString("D6", Numbers.Invariant) + ".png", CompressionLevel.NoCompression);
                         // The Windows PNG encoder seeks while writing. ZIP entry streams are forward-only.
                         using (var png = new MemoryStream())
@@ -78,13 +84,12 @@ namespace Bloch
     sealed class GifStream
     {
         readonly BinaryWriter writer;
-        readonly ushort delay;
         readonly BitmapPalette palette;
         readonly Dictionary<int, byte> index = new Dictionary<int, byte>();
         readonly int[] pixels;
         readonly byte[] indices;
 
-        public GifStream(Stream output, int width, int height, int delay, bool loop, Palette inks)
+        public GifStream(Stream output, int width, int height, bool loop, Palette inks)
         {
             // Preserve exact flat backgrounds and use the same shades across all frames.
             // Quantizing each frame independently makes stationary paper and axes shimmer.
@@ -96,7 +101,6 @@ namespace Bloch
             pixels = new int[width * height];
             indices = new byte[pixels.Length];
             writer = new BinaryWriter(output, Encoding.ASCII, true);
-            this.delay = (ushort)delay;
             writer.Write(Encoding.ASCII.GetBytes("GIF89a"));
             writer.Write((ushort)width);
             writer.Write((ushort)height);
@@ -134,7 +138,7 @@ namespace Bloch
             return offset + 1;
         }
 
-        public void Frame(BitmapSource bitmap)
+        public void Frame(BitmapSource bitmap, ushort delay)
         {
             var encoded = new GifBitmapEncoder();
             bitmap.CopyPixels(pixels, bitmap.PixelWidth * 4, 0);

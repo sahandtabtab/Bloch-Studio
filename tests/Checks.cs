@@ -3,6 +3,7 @@ using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Threading;
+using System.Windows.Media.Imaging;
 using System.Xml.Linq;
 using V = System.Windows.Media.Media3D.Vector3D;
 
@@ -75,6 +76,7 @@ namespace Bloch
             Near(Figure.Measure(Channel.Separation, -a, a), 2, "separation");
             var f = Example();
             Near(f.Duration, 4, "union");
+            TimingChecks();
             var moving = f.Copy();
             moving.Orbit();
             var home = moving.View;
@@ -100,18 +102,23 @@ namespace Bloch
                 var legacy = XDocument.Parse(Encoding.UTF8.GetString(stream.ToArray()).TrimStart('\uFEFF'));
                 legacy.Root.Attribute("plots").Remove();
                 legacy.Root.SetAttributeValue("channel", "Y");
+                legacy.Root.SetAttributeValue("speed", 2);
                 using (var old = new MemoryStream(Encoding.UTF8.GetBytes(legacy.ToString())))
                 {
                     var single = Project.Load(old);
+                    Near(single.PlaybackSeconds, 2, "legacy 2x speed becomes runtime");
                     Check(single.Plots.Count == 1 && single.Plots[0] == Channel.Y, "legacy plot retained");
                 }
                 using (var multi = new MemoryStream())
                 {
                     var list = f.Copy();
+                    list.RunSeconds = 7.125;
                     list.Plots.AddRange(new[] { Channel.Z, Channel.X, Channel.Angle });
                     Project.Save(list, multi);
                     multi.Position = 0;
                     var result = Project.Load(multi);
+                    Near(result.PlaybackSeconds, 7.125, "save runtime");
+                    Near(result.Duration, 4, "runtime does not change the data clock");
                     Check(f.Plots.Count == 0 && string.Join(",", result.Plots) == "Z,X,Angle", "independent ordered panels");
                     result.Plots.Add(Channel.Z);
                     Invalid(result.Validate);
@@ -122,6 +129,47 @@ namespace Bloch
                 Near(saved.CameraAt(1.5).Pitch, .2, "camera keys retained");
                 var damaged = Encoding.UTF8.GetString(stream.ToArray()).Replace("version=\"1\"", "version=\"4\"");
                 Invalid(() => Project.Load(new MemoryStream(Encoding.UTF8.GetBytes(damaged))));
+            }
+        }
+
+        static void TimingChecks()
+        {
+            var f = Bloch.Example.Create();
+            Near(f.PlaybackSeconds, 5, "five-second example");
+            Near(f.Duration, 10, "original example time axis");
+            f.RunSeconds = 0;
+            Invalid(f.Validate);
+            Invalid(() => new FramePlan(MovieFormat.Gif, 0, 20));
+            Invalid(() => new FramePlan(MovieFormat.PngSequence, 1, double.NaN));
+            Invalid(() => new FramePlan(MovieFormat.PngSequence, 9999, 120));
+            var plan = new FramePlan(MovieFormat.PngSequence, 1.25, 7);
+            Check(plan.Count == 9 && plan.Ticks(plan.Count) == 12500000, "fractional frame count covers full runtime");
+            Near(plan.Rate, 7.2, "effective playback rate");
+            f = new Figure { Time = 2 };
+            f.Layers.Add(new Layer { Name = "Pulse", Offset = 2, Sampling = Sampling.Hold,
+                Data = Read("t,x,y,z\n-1,0,0,1\n0,0,0,0\n2,1,0,-1") });
+            f.Orbit();
+            var motion = new Animation(f, 192, plan, false);
+            var frame = motion.Sample(5);
+            Near(frame.Time, 1 + 5.0 / 3, "sample at frame time on offset trajectory");
+            Near(frame.Active.Value(frame.Time).X, 1.0 / 3, "interpolate irregular XYZ before projection");
+            Near(frame.View.Yaw, f.CameraAt(frame.Time).Yaw, "camera follows sample timestamp");
+            Check(f.Active.Sampling == Sampling.Hold && f.Time == 1, "sampling leaves source unchanged");
+            frame = new Animation(f, 192, plan, false, false, false).Sample(5);
+            Near(frame.Active.Value(frame.Time).X, 0, "respect held samples on request");
+            var gif = new FramePlan(MovieFormat.Gif, .53, 30);
+            using (var stream = new MemoryStream())
+            {
+                new Animation(f, 128, gif, false).Write(stream, i => { });
+                stream.Position = 0;
+                var decoder = new GifBitmapDecoder(stream, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+                int sum = 0;
+                for (int i = 0; i < decoder.Frames.Count; i++)
+                {
+                    Near(gif.Fraction(i), sum / 53.0, "GIF sample follows encoded delay");
+                    sum += (ushort)((BitmapMetadata)decoder.Frames[i].Metadata).GetQuery("/grctlext/Delay");
+                }
+                Check(sum == 53 && decoder.Frames.Count == 16, "30 fps GIF without accumulated drift");
             }
         }
 

@@ -145,8 +145,9 @@ namespace Bloch
             });
             form.Row("Duration (s)", duration);
             form.Note("Without timestamps, duration spaces samples evenly. A single row gives a still figure.");
-            Sampling mode = reload ? Scene.Active.Sampling : Sampling.Hold;
+            Sampling mode = reload ? Scene.Active.Sampling : Sampling.Linear;
             form.Choice("Between rows", Modes, (int)mode, i => mode = (Sampling)i);
+            form.Note("Linear XYZ interpolates the vector. Choose Hold samples to display only recorded values.");
             Track data = null;
             if (form.Accept(() => data = csv.Map(header.IsChecked == true, cols,
                 cols[0] == -1 ? Numbers.Read(duration.Text, "Duration") : 0)))
@@ -163,7 +164,7 @@ namespace Bloch
                 }
                 else
                 {
-                    if (f.Demo) { f.Layers.Clear(); f.Keys.Clear(); f.Ease = true; }
+                    if (f.Demo) { f.Layers.Clear(); f.Keys.Clear(); f.Ease = true; f.RunSeconds = null; }
                     int index = f.Layers.Count;
                     var layer = new Layer { Data = data, Name = name.Substring(0, Math.Min(name.Length, 100)),
                         Color = index % 6, Sampling = mode };
@@ -196,13 +197,19 @@ namespace Bloch
         {
             var snapshot = Scene.Copy();
             var form = new Form(window, Root, "Export figure", "Choose file…");
-            form.Note("Stills use the current view. Animations follow the camera keys over the full time range.");
+            form.Note("Stills use the current view. Animations follow the camera keys over the full data range.");
             var formats = new[] { "SVG · editable text", "PDF · vector outlines", "PNG · raster image",
                 "GIF · animation", "ZIP · PNG sequence" };
             int format = 0;
             var mm = new TextBox { Text = "88" };
             var pixels = new TextBox { Text = "2048", IsEnabled = false };
             var fps = new TextBox { Text = "25", IsEnabled = false };
+            var seconds = new TextBox { Text = Numbers.Exact(snapshot.PlaybackSeconds), IsEnabled = false };
+            var interpolate = new CheckBox { Content = "Interpolate XYZ between samples", IsChecked = true,
+                Visibility = Visibility.Collapsed, Margin = new Thickness(0, 2, 0, 6),
+                ToolTip = "Smooth moving vectors and paths. Clear to use each layer’s sampling setting." };
+            Func<FramePlan> timing = () => new FramePlan(format == 3 ? MovieFormat.Gif : MovieFormat.PngSequence,
+                Numbers.Read(seconds.Text, "Duration"), Numbers.Read(fps.Text, "Frames per second"));
             var info = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 14 };
             var dimensions = new TextBlock { FontSize = 15, Margin = new Thickness(0, 4, 0, 4) };
             CheckBox include = null;
@@ -211,7 +218,7 @@ namespace Bloch
                 if (include == null) return;
                 double w;
                 bool raster = format >= 2;
-                int rows = include.IsChecked == true ? Scene.Plots.Count : 0;
+                int rows = include.IsChecked == true ? snapshot.Plots.Count : 0;
                 dimensions.Text = "";
                 if (double.TryParse(raster ? pixels.Text : mm.Text, System.Globalization.NumberStyles.Float,
                     Numbers.Invariant, out w) && w > 0 && w <= 6000)
@@ -220,20 +227,23 @@ namespace Bloch
                     dimensions.Text = Numbers.Short(w) + " × " + Numbers.Short(raster ? Math.Round(h) : h) + (raster ? " px" : " mm");
                 }
                 if (format < 3) { info.Text = ""; return; }
-                int hz;
-                if (Scene.Duration <= 0) { info.Text = "A still figure has no animation to export."; return; }
-                double duration = Scene.Duration / Scene.Speed;
-                info.Text = Numbers.Short(duration) + " s at " + Times(Scene.Speed) + " speed";
-                if (int.TryParse(fps.Text, out hz) && hz > 0)
-                    info.Text += "  ·  " + Math.Max(1, Math.Ceiling(duration * hz - 1e-9)).ToString("0", Numbers.Invariant) + " frames";
-                if (format == 3) info.Text += Scene.Loop ? "  ·  Loop" : "  ·  Play once";
+                if (snapshot.Duration <= 0) { info.Text = "A still figure has no animation to export."; return; }
+                try
+                {
+                    var plan = timing();
+                    info.Text = plan.Count + (plan.Count == 1 ? " frame" : " frames") + "  ·  " +
+                        Numbers.Short(plan.Seconds) + " s  ·  " + Numbers.Short(plan.Rate) + " fps";
+                    if (format == 3) info.Text += snapshot.Loop ? "  ·  Loop" : "  ·  Play once";
+                }
+                catch (InvalidDataException ex) { info.Text = ex.Message; }
             };
             form.Choice("Format", formats, 0, i => {
                 format = i;
                 mm.IsEnabled = i < 2;
                 pixels.IsEnabled = i >= 2;
                 pixels.Text = i == 3 ? "640" : i == 4 ? "1080" : "2048";
-                fps.IsEnabled = i >= 3;
+                seconds.IsEnabled = fps.IsEnabled = i >= 3 && snapshot.Duration > 0;
+                interpolate.Visibility = i >= 3 ? Visibility.Visible : Visibility.Collapsed;
                 fps.Text = i == 4 ? "30" : "25";
                 transparent.IsEnabled = i != 3;
                 if (i == 3) transparent.IsChecked = false;
@@ -241,31 +251,34 @@ namespace Bloch
             });
             form.Row("Width (mm)", mm);
             form.Row("Width (px)", pixels);
-            form.Row("Frames / s", fps);
+            form.Row("Duration (s)", seconds);
+            form.Row("Target fps", fps);
             mm.TextChanged += delegate { describe(); };
             pixels.TextChanged += delegate { describe(); };
             fps.TextChanged += delegate { describe(); };
-            include = form.Check(Scene.Plots.Count == 0 ? "Include plots (enable in Plots first)" :
-                "Include visible plots (" + Scene.Plots.Count + ")", false);
-            include.IsEnabled = Scene.Plots.Count > 0;
+            seconds.TextChanged += delegate { describe(); };
+            include = form.Check(snapshot.Plots.Count == 0 ? "Include plots (enable in Plots first)" :
+                "Include visible plots (" + snapshot.Plots.Count + ")", false);
+            include.IsEnabled = snapshot.Plots.Count > 0;
             include.Click += delegate { describe(); };
             transparent = form.Check("Transparent background", false);
+            form.Add(interpolate);
             form.Add(dimensions);
             form.Add(info);
             describe();
             double size = 0;
             Animation animation = null;
             if (!form.Accept(() => {
-                if (include.IsChecked == true && Scene.Plots.Any(c => c >= Channel.Separation)
-                    && Scene.Layers.Count(l => l.Visible) < 2)
+                if (include.IsChecked == true && snapshot.Plots.Any(c => c >= Channel.Separation)
+                    && snapshot.Layers.Count(l => l.Visible) < 2)
                     throw new InvalidDataException("Show two trajectories to export comparison plots.");
                 if (format >= 2)
                 {
                     size = Numbers.Range(Numbers.Read(pixels.Text, "Pixel width"), 64, 6000, "Pixel width");
                     if (size != (int)size) throw new InvalidDataException("Use a whole pixel count.");
                     if (format >= 3)
-                        animation = new Animation(Scene, (int)size, int.Parse(fps.Text, Numbers.Invariant),
-                            format == 3, transparent.IsChecked == true, include.IsChecked == true);
+                        animation = new Animation(snapshot, (int)size, timing(), transparent.IsChecked == true,
+                            include.IsChecked == true, interpolate.IsChecked == true);
                 }
                 else size = Numbers.Range(Numbers.Read(mm.Text, "Width"), 5, 2000, "Width");
             })) return;

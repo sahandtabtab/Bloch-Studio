@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 
@@ -68,6 +69,15 @@ namespace Bloch
             Check(editor.Playing && editor.Scene.Dark && editor.Scene.Layers.Count == 2, "editing keeps playing");
             click("Theme");
             click("Home");
+            var duration = (TextBox)editor.Root.FindName("Duration");
+            duration.RaiseEvent(new KeyboardFocusChangedEventArgs(Keyboard.PrimaryDevice, Environment.TickCount, null, duration)
+                { RoutedEvent = Keyboard.GotKeyboardFocusEvent });
+            duration.Text = "3.75";
+            duration.RaiseEvent(new KeyboardFocusChangedEventArgs(Keyboard.PrimaryDevice, Environment.TickCount, duration, null)
+                { RoutedEvent = Keyboard.LostKeyboardFocusEvent });
+            Check(editor.Playing && editor.Scene.PlaybackSeconds == 3.75 && editor.Scene.Time == at, "live duration edit");
+            click("Undo");
+            Check(editor.Playing && duration.Text == "5", "undo duration");
             var plots = (Button)editor.Root.FindName("Plots");
             plots.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             var menu = plots.ContextMenu;
@@ -90,11 +100,12 @@ namespace Bloch
             DialogCheck(owner, "Import trajectory", "import", true);
             editor.OpenFile(csv, false);
             Check(editor.Scene.Active.Data.Count == 3 && editor.Scene.Time == .5, "import dialog");
+            Check(editor.Scene.Active.Sampling == Sampling.Linear && duration.Text == "0.5", "use CSV timing with XYZ interpolation");
             DialogCheck(owner, "Export figure", "export", false);
             editor.ExportFigure();
             editor.Edit(f => { f.Dark = true; f.Orbit(); });
             string path = Path.GetFullPath("out/motion.gif");
-            editor.RenderAnimation(new Animation(editor.Scene, 240, 10, true, false, true), path);
+            editor.RenderAnimation(new Animation(editor.Scene, 240, new FramePlan(MovieFormat.Gif, .5, 10), false, true), path);
             Check(File.ReadAllBytes(path).Last() == 0x3b, "animation worker");
             DialogCheck(owner, "Reload trajectory", "reload", true);
             editor.OpenFile(csv, true);

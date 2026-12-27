@@ -66,6 +66,7 @@ namespace Bloch
             editor.ImportTrack(track, "Trial", Sampling.Linear, false);
             editor.Seek(.5);
             Check(editor.Scene.Layers.Count == 1 && !editor.Scene.Demo, "replace demo");
+            Check(((TextBox)root.FindName("Duration")).Text == "1" && !editor.Scene.RunSeconds.HasValue, "first import follows data time");
             Near(editor.Scene.Active.Value(editor.Scene.Time).Length, 0, "crossing origin");
             editor.ImportTrack(track, "Reference", Sampling.Hold, false);
             editor.Edit(f => { f.Active.Stroke = Stroke.Dashed; f.Plots.Add(Channel.Separation); });
@@ -87,6 +88,7 @@ namespace Bloch
             click("Remove");
             editor.ImportTrack(Read("0,0,0"), "Zero", Sampling.Hold, true);
             Check(!((Button)root.FindName("Play")).IsEnabled, "still disables playback");
+            Check(!((TextBox)root.FindName("Duration")).IsEnabled, "still disables duration");
         }
     }
 }

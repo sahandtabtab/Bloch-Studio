@@ -26,7 +26,7 @@ namespace Bloch
 
         public static Figure Create()
         {
-            var figure = new Figure { Demo = true, Time = 6.8 };
+            var figure = new Figure { Demo = true, Time = 6.8, RunSeconds = 5 };
             figure.Layers.Add(new Layer { Name = "Simulation", Sampling = Sampling.Linear, Data = Curve(600, false) });
             figure.Layers.Add(new Layer { Name = "Experiment", Stroke = Stroke.Points, Color = 1,
                 Arrow = false, Tip = false, Data = Curve(30, true) });

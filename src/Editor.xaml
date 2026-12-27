@@ -253,9 +253,16 @@
             <Button x:Name="Play" Style="{StaticResource Primary}" Width="40" Height="34" Padding="7,4" ToolTip="Play or pause  Space"/>
             <Button x:Name="Prev" Margin="6,0,0,0" Padding="6,5" ToolTip="Previous sample  ←"/>
             <Button x:Name="Next" Padding="6,5" ToolTip="Next sample  →"/>
-            <TextBlock x:Name="Time" Margin="9,0,0,0" VerticalAlignment="Center" FontSize="16" Foreground="{DynamicResource Accent}"/>
+            <TextBlock x:Name="Time" Margin="9,0,0,0" VerticalAlignment="Center" FontSize="16"
+                       Foreground="{DynamicResource Accent}" ToolTip="Time in the source data"/>
             <Button DockPanel.Dock="Right" x:Name="Loop" ToolTip="Loop playback" Padding="6,5"/>
-            <Button DockPanel.Dock="Right" x:Name="Speed" FontSize="15" ToolTip="Playback speed"/>
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="5,0,10,0"
+                        ToolTip="Seconds for one full playback. The data timestamps stay unchanged.">
+              <TextBlock Text="Duration" FontSize="15" VerticalAlignment="Center"/>
+              <TextBox x:Name="Duration" Width="70" FontSize="15" TextAlignment="Center" Padding="3,4" Margin="8,0,5,0"
+                       AutomationProperties.Name="Playback duration in seconds"/>
+              <TextBlock Text="s" FontSize="15" VerticalAlignment="Center"/>
+            </StackPanel>
             <Border DockPanel.Dock="Right" Style="{StaticResource Bar}" Margin="5,0"/>
             <Button DockPanel.Dock="Right" x:Name="Plots" FontSize="15" ToolTip="Choose synchronized plots"/>
           </DockPanel>
