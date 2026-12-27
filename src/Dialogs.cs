@@ -176,7 +176,6 @@ namespace Bloch
                     {
                         f.Time = layer.End;
                         f.View = Camera.Home;
-                        f.Channel = Channel.Z;
                     }
                 }
                 f.Demo = false;

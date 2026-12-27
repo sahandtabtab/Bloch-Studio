@@ -11,6 +11,12 @@ namespace Bloch
         {
             for (int pass = 0; pass < 2; pass++)
             {
+                root.InvalidateMeasure();
+                // A disconnected visual has no window to propagate nested grid invalidations.
+                var timeline = (Border)root.FindName("Timeline");
+                var center = (FrameworkElement)timeline.Parent;
+                center.InvalidateMeasure();
+                ((FrameworkElement)center.Parent).InvalidateMeasure();
                 root.Measure(new Size(width, height));
                 root.Arrange(new Rect(0, 0, width, height));
                 root.UpdateLayout();
@@ -23,7 +29,19 @@ namespace Bloch
             var editor = new Editor(null, Bloch.Example.Create());
             var root = editor.Root;
             Action<string> click = name => ((Button)root.FindName(name)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Capture(root, 1400, 880, "minimal");
+            Check(editor.Scene.Plots.Count == 0, "minimal default");
+            editor.Edit(f => f.Plots.Add(Channel.X));
             Capture(root, 1400, 880, "editor");
+            editor.Edit(f => f.Plots.AddRange(new[] { Channel.Y, Channel.Z }));
+            Capture(root, 1400, 880, "plots");
+            Check(((Grid)root.FindName("Plot")).TranslatePoint(new Point(), root).Y < 625, "three panels fit");
+            var layout = new PlotLayout(editor.Scene, 800, 240);
+            double x = layout.X(6.8);
+            Near(layout.Time(x), 6.8, "shared scrubber time");
+            Check(layout.Cursor(6.8, false).Marks.FindAll(m => m.Radius > 0 && m.Points[0].X == x).Count == 4,
+                "playhead and three component markers share time");
+            click("Undo");
             click("Theme");
             editor.Edit(f => { f.Orbit(); f.Seek(6.8); });
             Capture(root, 1180, 700, "dark");
@@ -50,7 +68,7 @@ namespace Bloch
             Check(editor.Scene.Layers.Count == 1 && !editor.Scene.Demo, "replace demo");
             Near(editor.Scene.Active.Value(editor.Scene.Time).Length, 0, "crossing origin");
             editor.ImportTrack(track, "Reference", Sampling.Hold, false);
-            editor.Edit(f => { f.Active.Stroke = Stroke.Dashed; f.Channel = Channel.Separation; });
+            editor.Edit(f => { f.Active.Stroke = Stroke.Dashed; f.Plots.Add(Channel.Separation); });
             editor.ImportTrack(Read("1,0,0"), "Updated", Sampling.Hold, true);
             Check(editor.Scene.Active.Stroke == Stroke.Dashed && editor.Scene.Active.Name == "Reference", "reload retains style");
             var before = editor.Scene;
@@ -59,6 +77,9 @@ namespace Bloch
             click("Theme");
             root.SetValue(System.Windows.Documents.TextElement.FontFamilyProperty, new System.Windows.Media.FontFamily("Cambria"));
             Capture(root, 980, 620, "compact");
+            editor.Edit(f => f.Plots.AddRange(new[] { Channel.Y, Channel.Z, Channel.Length, Channel.Angle }));
+            Capture(root, 980, 620, "six");
+            click("Undo");
             click("Focus");
             Check(((Border)root.FindName("Timeline")).Visibility == Visibility.Collapsed, "presentation");
             click("Focus");

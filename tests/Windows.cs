@@ -45,6 +45,14 @@ namespace Bloch
             Dispatcher.PushFrame(pump);
             play.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Check(editor.Scene.Time > before && editor.Scene.Time < editor.Scene.End, "display-synchronized playback");
+            var plots = (Button)editor.Root.FindName("Plots");
+            plots.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var menu = plots.ContextMenu;
+            Check(menu != null && menu.IsOpen, "plot menu opens");
+            menu.IsOpen = false;
+            ((MenuItem)menu.Items[0]).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            owner.UpdateLayout();
+            Check(editor.Scene.Plots.Count == 3 && ((Grid)editor.Root.FindName("Plot")).ActualHeight > 160, "XYZ preset resizes the live window");
             string csv = Path.GetFullPath("out/trial.csv");
             File.WriteAllText(csv, "time,x,y,z\n0,1,0,0\n.2,0,0,1\n.5,0,1,0\n");
             DialogCheck(owner, "Import trajectory", "import", true);

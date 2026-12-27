@@ -101,14 +101,19 @@ namespace Bloch
             System.Windows.Automation.AutomationProperties.SetName(button, value);
         }
 
-        public static void Options(Button target, string[] names, int selected, Action<int> choose)
+        public static ContextMenu Menu(Button target)
         {
-            var menu = new ContextMenu {
+            return new ContextMenu {
                 PlacementTarget = target, Placement = PlacementMode.Bottom,
                 MinWidth = Math.Max(135, target.ActualWidth), FontFamily = target.FontFamily, FontSize = 15,
                 Background = (Brush)target.FindResource("Panel"), Foreground = (Brush)target.FindResource("Ink"),
                 BorderBrush = (Brush)target.FindResource("Rule")
             };
+        }
+
+        public static void Options(Button target, string[] names, int selected, Action<int> choose)
+        {
+            var menu = Menu(target);
             for (int i = 0; i < names.Length; i++)
             {
                 int index = i;

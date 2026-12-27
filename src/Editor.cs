@@ -60,7 +60,7 @@ namespace Bloch
                 bool small = Root.ActualWidth < 1120;
                 Find<Border>("Left").Width = small ? 208 : 232;
                 Find<Border>("Right").Width = small ? 232 : 254;
-                Find<Border>("Timeline").Height = Root.ActualHeight < 760 ? 153 : 180;
+                SizeTimeline();
             };
             Root.PreviewMouseDown += (s, e) => {
                 var box = Keyboard.FocusedElement as TextBox;
@@ -136,6 +136,15 @@ namespace Bloch
             bool narrow = Find<Grid>("Viewport").ActualWidth < 655;
             string label = Scene.Keys.Count == 0 ? "Camera" : "Keys · " + Scene.Keys.Count;
             Ui.ButtonText(Button("Camera"), "Camera", narrow ? null : label);
+        }
+
+        void SizeTimeline()
+        {
+            double height = Math.Max(580, Root.ActualHeight);
+            int rows = Scene.Plots.Count;
+            double target = rows == 0 ? 86 : rows == 1 ? (height < 760 ? 153 : 180) :
+                Math.Min(90 + rows * (height < 760 ? 62 : 82), Math.Max(90 + rows * 35, height * .44));
+            Find<Border>("Timeline").Height = target;
         }
 
         void CameraOptions()

@@ -12,8 +12,7 @@ namespace Bloch
     {
         static readonly string[] Trails = { "To playhead", "Full path", "Last 20% of duration", "Off" };
         static readonly string[] Modes = { "Hold samples", "Linear XYZ" };
-        static readonly string[] Channels = { "Z", "X", "Y", "|M|", "Separation", "Angle" };
-        static readonly string[] ChannelMenu = { "Z component", "X component", "Y component", "Magnitude", "Vector separation", "Angular deviation" };
+        static readonly Channel[] Components = { Channel.X, Channel.Y, Channel.Z };
         static readonly double[] Weights = { .5, .75, 1, 1.25, 1.5, 2, 3 };
         static readonly double[] Speeds = { .01, .1, .25, .5, 1, 2, 4, 10, 100 };
         static readonly string[] ColorNames = { "Blue", "Amber", "Violet", "Teal", "Rose", "Slate" };
@@ -92,10 +91,7 @@ namespace Bloch
                 Ui.SelectText(Button("Speed"), Times(Scene.Speed));
                 if (running) Play();
             }));
-            Click("Channel", () => Ui.Options(Button("Channel"), ChannelMenu, (int)Scene.Channel, i => {
-                Scene.Channel = (Channel)i;
-                Refresh();
-            }));
+            Click("Plots", PlotOptions);
             Click("Trail", () => Ui.Options(Button("Trail"), Trails, (int)Scene.Active.Trail,
                 i => Edit(f => f.Active.Trail = (Trail)i)));
             Click("Width", () => Ui.Options(Button("Width"), Weights.Select(Times).ToArray(), Array.IndexOf(Weights, Scene.Active.Width),
@@ -126,6 +122,35 @@ namespace Bloch
             }
         }
 
+        void PlotOptions()
+        {
+            var menu = Ui.Menu(Button("Plots"));
+            menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Top;
+            var xyz = new MenuItem { Header = "Show X, Y and Z" };
+            xyz.Click += delegate { Edit(f => { f.Plots.Clear(); f.Plots.AddRange(Components); }); };
+            menu.Items.Add(xyz);
+            menu.Items.Add(new Separator());
+            foreach (var channel in Components.Concat(new[] { Channel.Length, Channel.Separation, Channel.Angle }))
+            {
+                var item = new MenuItem { Header = PlotLayout.Title(channel), IsCheckable = true, StaysOpenOnClick = true,
+                    IsChecked = Scene.Plots.Contains(channel), Padding = new Thickness(8, 4, 12, 4) };
+                if (channel >= Channel.Separation) item.ToolTip = "Compare the first two visible trajectories";
+                item.Click += delegate {
+                    Edit(f => {
+                        if (item.IsChecked) f.Plots.Add(channel);
+                        else f.Plots.Remove(channel);
+                    });
+                };
+                menu.Items.Add(item);
+            }
+            menu.Items.Add(new Separator());
+            var clear = new MenuItem { Header = "Hide all plots" };
+            clear.Click += delegate { if (Scene.Plots.Count > 0) Edit(f => f.Plots.Clear()); };
+            menu.Items.Add(clear);
+            Button("Plots").ContextMenu = menu;
+            menu.IsOpen = true;
+        }
+
         void Refresh()
         {
             updating = true;
@@ -147,7 +172,9 @@ namespace Bloch
             Ui.SelectText(Button("Width"), Times(l.Width));
             Ui.SelectText(Button("Sampling"), Modes[(int)l.Sampling]);
             Ui.SelectText(Button("Speed"), Times(Scene.Speed));
-            Ui.SelectText(Button("Channel"), Channels[(int)Scene.Channel]);
+            SizeTimeline();
+            Ui.SelectText(Button("Plots"), Scene.Plots.Count == 0 ? "Plots" : "Plots · " + Scene.Plots.Count);
+            Button("Plots").Foreground = Palette.Brush(Scene.Plots.Count == 0 ? palette.Ink : palette.Accent);
             Find<TextBox>("Name").Text = l.Name;
             Find<TextBox>("Scale").Text = Numbers.Exact(l.Scale);
             Find<TextBox>("Offset").Text = Numbers.Exact(l.Offset);
@@ -202,18 +229,22 @@ namespace Bloch
             string time = Scene.Duration < .1 || Scene.Duration > 1000 ? Numbers.Short(Scene.Time) :
                 Scene.Time.ToString("0.00", Numbers.Invariant);
             Text("Time").Text = time + " / " + Numbers.Short(Scene.End) + " s";
-            if (Scene.Channel >= Channel.Separation)
+            if (Scene.Plots.Any(c => c >= Channel.Separation))
             {
                 var pair = Scene.Layers.Where(x => x.Visible).Take(2).ToArray();
                 if (pair.Length == 2)
                 {
-                    double value = Figure.Measure(Scene.Channel, pair[0].Value(Scene.Time), pair[1].Value(Scene.Time));
-                    Text("Index").Text += "\n" + Channels[(int)Scene.Channel] + "  " +
-                        (double.IsNaN(value) ? "undefined" : Numbers.Short(value) + (Scene.Channel == Channel.Angle ? "°" : ""));
-                    Button("Channel").ToolTip = pair[0].Name + " and " + pair[1].Name;
+                    foreach (var channel in Scene.Plots.Where(c => c >= Channel.Separation))
+                    {
+                        double value = Figure.Measure(channel, pair[0].Value(Scene.Time), pair[1].Value(Scene.Time));
+                        Text("Index").Text += "\n" + (channel == Channel.Angle ? "Angle" : "Separation") + "  " +
+                            (double.IsNaN(value) ? "undefined" : Numbers.Short(value) + (channel == Channel.Angle ? "°" : ""));
+                    }
+                    Button("Plots").ToolTip = "Comparing " + pair[0].Name + " and " + pair[1].Name;
                 }
+                else Button("Plots").ToolTip = "Show two trajectories to compare";
             }
-            else Button("Channel").ToolTip = "Choose a component or compare two trajectories";
+            else Button("Plots").ToolTip = "Choose synchronized plots";
         }
 
         void LayerList()

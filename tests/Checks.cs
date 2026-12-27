@@ -3,6 +3,7 @@ using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Threading;
+using System.Xml.Linq;
 using V = System.Windows.Media.Media3D.Vector3D;
 
 namespace Bloch
@@ -82,6 +83,26 @@ namespace Bloch
                 Project.Save(f, stream);
                 stream.Position = 0;
                 var saved = Project.Load(stream);
+                Check(saved.Plots.Count == 0, "hidden plots persist");
+                var legacy = XDocument.Parse(Encoding.UTF8.GetString(stream.ToArray()).TrimStart('\uFEFF'));
+                legacy.Root.Attribute("plots").Remove();
+                legacy.Root.SetAttributeValue("channel", "Y");
+                using (var old = new MemoryStream(Encoding.UTF8.GetBytes(legacy.ToString())))
+                {
+                    var single = Project.Load(old);
+                    Check(single.Plots.Count == 1 && single.Plots[0] == Channel.Y, "legacy plot retained");
+                }
+                using (var multi = new MemoryStream())
+                {
+                    var list = f.Copy();
+                    list.Plots.AddRange(new[] { Channel.Z, Channel.X, Channel.Angle });
+                    Project.Save(list, multi);
+                    multi.Position = 0;
+                    var result = Project.Load(multi);
+                    Check(f.Plots.Count == 0 && string.Join(",", result.Plots) == "Z,X,Angle", "independent ordered panels");
+                    result.Plots.Add(Channel.Z);
+                    Invalid(result.Validate);
+                }
                 Check(saved.Grid && saved.Active.Name == f.Active.Name && saved.Layers.Count == 2, "round trip");
                 Near(saved.Active.Value(saved.Time).Z, -.125, "irregular time");
                 Near(saved.Layers[1].Offset, -.5, "offset retained");

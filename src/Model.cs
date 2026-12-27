@@ -156,7 +156,7 @@ namespace Bloch
         public double Start { get { return Layers.Min(x => x.Start); } }
         public double End { get { return Layers.Max(x => x.End); } }
         public double Duration { get { return End - Start; } }
-        public Channel Channel = Channel.Z;
+        public List<Channel> Plots = new List<Channel>();
         public double Speed = 1;
         public bool Loop = true;
         public void Seek(double t)
@@ -196,6 +196,7 @@ namespace Bloch
             var copy = (Figure)MemberwiseClone();
             copy.Layers = Layers.Select(x => x.Copy()).ToList();
             copy.Keys = new SortedList<double, Camera>(Keys);
+            copy.Plots = new List<Channel>(Plots);
             return copy;
         }
 
@@ -204,6 +205,8 @@ namespace Bloch
             if (Layers.Count < 1 || Layers.Count > MaxLayers || Selected < 0 || Selected >= Layers.Count)
                 throw new InvalidDataException("A figure needs 1 to " + MaxLayers + " trajectories and a valid selection.");
             foreach (var layer in Layers) layer.Validate();
+            if (Plots.Distinct().Count() != Plots.Count || Plots.Any(c => !Enum.IsDefined(typeof(Channel), c)))
+                throw new InvalidDataException("Choose each plot at most once.");
             View.Validate();
             foreach (var key in Keys)
             {

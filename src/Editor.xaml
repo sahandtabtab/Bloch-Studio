@@ -257,7 +257,7 @@
             <Button DockPanel.Dock="Right" x:Name="Loop" ToolTip="Loop playback" Padding="6,5"/>
             <Button DockPanel.Dock="Right" x:Name="Speed" FontSize="15" ToolTip="Playback speed"/>
             <Border DockPanel.Dock="Right" Style="{StaticResource Bar}" Margin="5,0"/>
-            <Button DockPanel.Dock="Right" x:Name="Channel" FontSize="15" ToolTip="Choose a component or compare two trajectories"/>
+            <Button DockPanel.Dock="Right" x:Name="Plots" FontSize="15" ToolTip="Choose synchronized plots"/>
           </DockPanel>
           <Grid x:Name="Plot" ClipToBounds="True"/>
         </DockPanel>

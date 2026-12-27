@@ -11,6 +11,7 @@ namespace Bloch
         static void Benchmark()
         {
             var demo = Bloch.Example.Create();
+            demo.Plots.Add(Channel.X);
             MeasureFrames("Example", demo);
             var moving = demo.Copy();
             moving.Orbit();
@@ -20,6 +21,8 @@ namespace Bloch
             var times = Enumerable.Range(0, 50001).Select(i => i / 5000.0).ToArray();
             dense.Active.Data = new Track(times, times.Select(t => data.Sample(t, Sampling.Linear)));
             MeasureFrames("50k samples", dense);
+            demo.Plots.AddRange(new[] { Channel.Y, Channel.Z });
+            MeasureFrames("Three panels", demo);
         }
 
         static void MeasureFrames(string name, Figure figure)
