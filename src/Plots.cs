@@ -15,7 +15,7 @@ namespace Bloch
             public Channel Channel;
             public double Top, Bottom, Low, High;
             public double Y(double v) { return Bottom - (Bottom - Top) * ((v - Low) / (High - Low)); }
-            public bool Comparison { get { return Channel >= Channel.Separation; } }
+            public bool Comparison { get { return Channel.IsComparison(); } }
         }
 
         public readonly double Width, Height;
@@ -33,6 +33,8 @@ namespace Bloch
             switch (channel)
             {
                 case Channel.Length: return "Magnitude";
+                case Channel.Theta: return "θ · Polar angle";
+                case Channel.Phi: return "φ · Azimuth";
                 case Channel.Separation: return "Vector separation";
                 case Channel.Angle: return "Angular deviation";
                 default: return channel + " component";
@@ -80,7 +82,8 @@ namespace Bloch
             for (int i = 0; i < scene.Plots.Count; i++)
             {
                 var c = scene.Plots[i];
-                double high = c == Channel.Angle ? 180 : c == Channel.Separation ? peak * 2 : peak;
+                double high = c == Channel.Phi ? 360 : c == Channel.Theta || c == Channel.Angle ? 180 :
+                    c == Channel.Separation ? peak * 2 : peak;
                 var row = new Row { Channel = c, Top = i * band + gap, Bottom = (i + 1) * band - gap,
                     Low = c < Channel.Length ? -high : 0, High = high };
                 rows.Add(row);
@@ -111,9 +114,14 @@ namespace Bloch
                 Chart.Text(new Point(x - 3, y), "M", font, ink.Ink, true);
                 Chart.Text(new Point(x + 8, y + 4), row.Channel.ToString().ToLowerInvariant(), font * .77, ink.Ink, true);
             }
+            else if (row.Channel.IsDirection())
+            {
+                bool polar = row.Channel == Channel.Theta;
+                Chart.Text(new Point(x, y), polar ? "θ" : "φ", font + 2, polar ? ink.Polar : ink.Azimuth, true);
+            }
             else
             {
-                var text = row.Channel == Channel.Length ? "|M|" : row.Channel == Channel.Angle ? "θ" : "|ΔM|";
+                var text = row.Channel == Channel.Length ? "|M|" : row.Channel == Channel.Angle ? "α" : "|ΔM|";
                 Chart.Text(new Point(x, y), text, font, ink.Ink, true);
             }
             for (int i = 0; i <= divisions; i++)
@@ -129,36 +137,93 @@ namespace Bloch
                     i == 1 ? ink.Tone(ink.Muted, .5) : ink.Rule, .9);
                 if (i == 1 && row.Bottom - row.Top < 39) continue;
                 Chart.Text(new Point((x + 18 + left) / 2, pos), v.ToString("G3", Numbers.Invariant) +
-                    (row.Channel == Channel.Angle ? "°" : ""), exporting ? 14 : 12, ink.Muted);
+                    (row.Channel.IsDirection() || row.Channel == Channel.Angle ? "°" : ""), exporting ? 14 : 12, ink.Muted);
             }
+        }
+
+        // Linear XYZ can cross the origin between samples. For azimuth the
+        // equivalent singularity is the origin of the XY projection (a pole).
+        static double OriginCrossing(Channel channel, V from, V to)
+        {
+            if (channel == Channel.Phi) from.Z = to.Z = 0;
+            if (V.DotProduct(from, to) >= 0) return double.NaN;
+            double a = from.Length, b = to.Length;
+            if (V.CrossProduct(from, to).Length > 1e-14 * a * b) return double.NaN;
+            return a / (a + b);
         }
 
         void Trace(Row row, Layer layer)
         {
             var data = layer.Data;
             string color = ink.Colors[layer.Color];
+            bool dots = layer.Stroke == Stroke.Points || data.Count == 1;
+            bool linear = layer.Sampling == Sampling.Linear;
             var points = new List<Point>();
+            Action finish = () => {
+                if (points.Count == 1) Chart.Circle(points[0], 2.7, color);
+                else if (points.Count > 1) Chart.Path(points, color, 1.8, layer.Stroke == Stroke.Dashed);
+                points.Clear();
+            };
+
+            double previous = double.NaN, previousY = 0;
+            Action<double, V> add = (x, value) => {
+                double v = Figure.Measure(row.Channel, value, new V());
+                if (!linear && points.Count > 0) points.Add(new Point(x, points[points.Count - 1].Y));
+                if (double.IsNaN(v)) { finish(); return; }
+                if (dots) { Chart.Circle(new Point(x, row.Y(v)), 2.7, color); return; }
+                if (row.Channel == Channel.Phi && points.Count > 0 && Math.Abs(previous - v) > 180)
+                {
+                    // A crossing of +X continues on the opposite edge of the plot.
+                    if (linear)
+                    {
+                        double x0 = points[points.Count - 1].X;
+                        double at = x0 + (x - x0) * previousY / (previousY - value.Y);
+                        double edge = previous > 180 ? 360 : 0;
+                        points.Add(new Point(at, row.Y(edge)));
+                        finish();
+                        points.Add(new Point(at, row.Y(360 - edge)));
+                    }
+                    else finish();
+                }
+                points.Add(new Point(x, row.Y(v)));
+                previous = v;
+                previousY = value.Y;
+            };
+
+            double leftX = 0;
             for (int i = 0; i < data.Count; ++i)
             {
-                double v = Figure.Measure(row.Channel, data.At(i), new V());
-                var point = new Point(X(data.Time(i) + layer.Offset), row.Y(v));
-                if (layer.Stroke == Stroke.Points || data.Count == 1) Chart.Circle(point, 2.7, color);
-                else
+                double rightX = X(data.Time(i) + layer.Offset);
+                var b = data.At(i);
+                if (i > 0 && !dots && linear && (row.Channel.IsDirection() || row.Channel == Channel.Length))
                 {
-                    if (i > 0 && layer.Sampling == Sampling.Hold) points.Add(new Point(point.X, points.Last().Y));
-                    if (i > 0 && layer.Sampling == Sampling.Linear && row.Channel == Channel.Length)
+                    // Nonlinear measurements must be derived from the interpolated
+                    // vector. Keep every source sample and refine sparse intervals.
+                    var a = data.At(i - 1);
+                    double crossing = row.Channel.IsDirection() ? OriginCrossing(row.Channel, a, b) : double.NaN;
+                    if (!double.IsNaN(crossing))
                     {
-                        int steps = Math.Min(128, (int)((point.X - points.Last().X) / 2));
-                        for (int step = 1; step < steps; step++)
+                        // Direction is constant on each side. Avoid deriving an
+                        // arbitrary angle from rounding error at the crossing.
+                        double at = leftX + (rightX - leftX) * crossing;
+                        if (at - leftX > 2) add(at - 2, a);
+                        finish();
+                        if (rightX - at > 2) add(at + 2, b);
+                    }
+                    else
+                    {
+                        int steps = (int)Math.Ceiling((rightX - leftX) / 2);
+                        for (int step = 1; step < steps; ++step)
                         {
-                            double t = data.Time(i - 1) + (data.Time(i) - data.Time(i - 1)) * step / steps;
-                            points.Add(new Point(X(t + layer.Offset), row.Y(data.Sample(t, Sampling.Linear).Length)));
+                            double u = (double)step / steps;
+                            add(leftX + (rightX - leftX) * u, a + (b - a) * u);
                         }
                     }
-                    points.Add(point);
                 }
+                add(rightX, b);
+                leftX = rightX;
             }
-            Chart.Path(points, color, 1.8, layer.Stroke == Stroke.Dashed);
+            finish();
         }
 
         void Comparison(Row row)

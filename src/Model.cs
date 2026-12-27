@@ -34,7 +34,13 @@ namespace Bloch
     enum Sampling { Hold, Linear }
     enum Stroke { Solid, Dashed, Points }
     enum Trail { History, Entire, Recent, None }
-    enum Channel { Z, X, Y, Length, Separation, Angle }
+    enum Channel { Z, X, Y, Length, Separation, Angle, Theta, Phi }
+
+    static class Channels
+    {
+        public static bool IsComparison(this Channel c) { return c == Channel.Separation || c == Channel.Angle; }
+        public static bool IsDirection(this Channel c) { return c == Channel.Theta || c == Channel.Phi; }
+    }
 
     // Each track owns one time grid. Edits and undo entries can share these immutable samples.
     sealed class Track
@@ -229,6 +235,8 @@ namespace Bloch
                 case Channel.Y: return a.Y;
                 case Channel.Z: return a.Z;
                 case Channel.Length: return a.Length;
+                case Channel.Theta: return new PolarAngles(a).Theta * 180 / Math.PI;
+                case Channel.Phi: return new PolarAngles(a).Phi * 180 / Math.PI;
                 case Channel.Separation: return (a - b).Length;
                 default:
                     if (a.Length == 0 || b.Length == 0) return double.NaN;

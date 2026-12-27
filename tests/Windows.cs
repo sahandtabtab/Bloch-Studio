@@ -140,6 +140,15 @@ namespace Bloch
             plots.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             var menu = plots.ContextMenu;
             Check(menu != null && menu.IsOpen, "plot menu opens");
+            foreach (Channel c in new[] { Channel.Theta, Channel.Phi })
+            {
+                var item = menu.Items.OfType<MenuItem>().Single(m => (string)m.Header == PlotLayout.Title(c));
+                Check(item.IsCheckable && !item.IsChecked && item.StaysOpenOnClick, "toggle " + c);
+                item.IsChecked = true;
+                item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                Check(editor.Playing && !editor.Scene.Angles && editor.Scene.Plots.Contains(c), "live " + c + " plot");
+            }
+            Check(editor.Scene.Plots.SequenceEqual(new[] { Channel.Theta, Channel.Phi }), "both angle panels");
             menu.IsOpen = false;
             ((MenuItem)menu.Items[0]).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             owner.UpdateLayout();

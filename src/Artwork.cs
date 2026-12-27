@@ -10,6 +10,8 @@ namespace Bloch
     {
         public readonly string Paper, Panel, Ink, Muted, Rule, Shell, Accent, Hover, Control;
         public readonly string[] Colors;
+        public string Polar { get { return Colors[1]; } }
+        public string Azimuth { get { return Colors[3]; } }
         public readonly bool Dark;
         public Palette(bool dark)
         {

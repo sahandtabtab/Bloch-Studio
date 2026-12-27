@@ -37,7 +37,11 @@ New figures open with the plots hidden. Check individual entries in **Plots** to
 
 ![Three synchronized component panels beneath the sphere](docs/plots.png)
 
-Each component and magnitude panel shows the visible trajectories in their own colors and line or point styles. Vector separation (|ΔM|) and angular deviation (θ) compare the first two visible trajectories in list order. Angles are undefined when either vector has zero length.
+Choose **θ · Polar angle** or **φ · Azimuth** in **Plots** to chart either or both angles in degrees. These panels work with a single trajectory and are independent of the **(θ, φ)** checkbox. Their axis labels match the arc colors. Each trace uses the dataset’s own color and line or point style, just like the component and magnitude panels.
+
+The plots follow the same XYZ sampling as the sphere. Lines break where an angle is undefined. When φ crosses 0°/360°, the trace continues at the opposite edge of the plot. [See both angle plots with the sphere labels](docs/angle-plots.png).
+
+Vector separation (|ΔM|) and angular deviation (α) compare the first two visible trajectories in list order. The deviation is undefined when either vector has zero length.
 
 ## CSV data
 
@@ -128,4 +132,4 @@ Run `.\out\Checks.exe --benchmark` after a test build to measure offscreen frame
 
 ## Current scope
 
-This Windows build supports one sphere with CSV overlays and up to six synchronized plots. Multi-sphere layouts, spatial ensembles, NPY/NPZ import, LaTeX typesetting and WebM output remain future work. Physics simulations and experimental processing happen upstream.
+This Windows build supports one sphere with CSV overlays and up to eight synchronized plots. Multi-sphere layouts, spatial ensembles, NPY/NPZ import, LaTeX typesetting and WebM output remain future work. Physics simulations and experimental processing happen upstream.

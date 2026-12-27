@@ -47,6 +47,7 @@ namespace Bloch
             Check(AngleText(f) == "0.0°", "north pole readout");
             PreviewCheck(f.Copy());
             AngleExportChecks();
+            AnglePlotChecks();
             AngleLayoutChecks(f.Copy());
             AngleSamples(f);
         }

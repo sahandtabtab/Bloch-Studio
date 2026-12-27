@@ -28,6 +28,8 @@ namespace Bloch
             LiveRun(editor, "Orbit with XYZ");
             editor.Edit(f => f.Angles = true);
             LiveRun(editor, "Orbit with XYZ and angles");
+            editor.Edit(f => { f.Plots.Clear(); f.Plots.AddRange(new[] { Channel.Theta, Channel.Phi }); });
+            LiveRun(editor, "Orbit with angle labels and both angle plots");
             window.Hide();
         }
 

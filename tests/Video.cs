@@ -41,8 +41,10 @@ namespace Bloch
             CheckMovie(path, plan, count);
 
             f.Angles = true;
+            f.Plots.Clear();
+            f.Plots.AddRange(new[] { Channel.Theta, Channel.Phi });
             path = Path.GetFullPath("out/angles.mp4");
-            new Animation(f, 720, plan, false).WriteFile(path, i => count = i);
+            new Animation(f, 720, plan, false, true).WriteFile(path, i => count = i);
             CheckMovie(path, plan, count);
         }
 

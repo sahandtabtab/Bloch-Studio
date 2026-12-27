@@ -108,7 +108,7 @@ namespace Bloch
                     var radial = atPole ? right : new V(Math.Cos(angles.Phi), Math.Sin(angles.Phi), 0);
                     double length = value.Length * f.Active.Scale;
                     double size = Math.Min(76, Math.Min(.30, .65 * length) * radius);
-                    polar = new AngleArc(this, Z, radial, angles.Theta, size, colors.Colors[1]);
+                    polar = new AngleArc(this, Z, radial, angles.Theta, size, colors.Polar);
                     if (!atPole)
                     {
                         double width = Math.Min(112, .45 * radius);
@@ -118,7 +118,7 @@ namespace Bloch
                             Point from = f.Projection ? Project(radial * (projected / radius)) : Center;
                             art.Line(from, Project(radial * (width / radius)), colors.Muted, 1.2, true);
                         }
-                        azimuth = new AngleArc(this, X, Y, angles.Phi, width, colors.Colors[3]);
+                        azimuth = new AngleArc(this, X, Y, angles.Phi, width, colors.Azimuth);
                         SeparateLabels(polar, azimuth);
                         azimuth.Draw(art);
                     }

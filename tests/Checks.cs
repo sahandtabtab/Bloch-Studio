@@ -122,14 +122,14 @@ namespace Bloch
                     var list = f.Copy();
                     list.Angles = true;
                     list.RunSeconds = 7.125;
-                    list.Plots.AddRange(new[] { Channel.Z, Channel.X, Channel.Angle });
+            list.Plots.AddRange(new[] { Channel.Z, Channel.Theta, Channel.X, Channel.Phi, Channel.Angle });
                     Project.Save(list, multi);
                     multi.Position = 0;
                     var result = Project.Load(multi);
                     Check(result.Angles && !f.Angles, "save and restore angle overlay");
                     Near(result.PlaybackSeconds, 7.125, "save runtime");
                     Near(result.Duration, 4, "runtime does not change the data clock");
-                    Check(f.Plots.Count == 0 && string.Join(",", result.Plots) == "Z,X,Angle", "independent ordered panels");
+            Check(f.Plots.Count == 0 && string.Join(",", result.Plots) == "Z,Theta,X,Phi,Angle", "independent ordered panels");
                     result.Plots.Add(Channel.Z);
                     Invalid(result.Validate);
                 }

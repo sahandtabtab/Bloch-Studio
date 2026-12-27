@@ -37,6 +37,9 @@ namespace Bloch
             angles.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
             Check(editor.Scene.Angles, "enable angles");
             Capture(root, 1400, 880, "angles");
+            editor.Edit(f => f.Plots.AddRange(new[] { Channel.Theta, Channel.Phi }));
+            Capture(root, 1400, 880, "angle-plots");
+            click("Undo");
             click("Theme");
             Capture(root, 1180, 760, "angles-dark");
             click("Undo");
@@ -89,8 +92,10 @@ namespace Bloch
             click("Theme");
             root.SetValue(System.Windows.Documents.TextElement.FontFamilyProperty, new System.Windows.Media.FontFamily("Cambria"));
             Capture(root, 980, 620, "compact");
-            editor.Edit(f => f.Plots.AddRange(new[] { Channel.Y, Channel.Z, Channel.Length, Channel.Angle }));
-            Capture(root, 980, 620, "six");
+            editor.Edit(f => f.Plots.AddRange(new[] { Channel.Y, Channel.Z, Channel.Length, Channel.Angle,
+                Channel.Theta, Channel.Phi }));
+            Capture(root, 980, 620, "eight");
+            Check(editor.Scene.Plots.Count == 8 && plot.ActualHeight >= 290, "eight panels at minimum window size");
             click("Undo");
             click("Focus");
             Check(((Border)root.FindName("Timeline")).Visibility == Visibility.Collapsed, "presentation");

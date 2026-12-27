@@ -273,7 +273,7 @@ namespace Bloch
             double size = 0;
             Animation animation = null;
             if (!form.Accept(() => {
-                if (include.IsChecked == true && snapshot.Plots.Any(c => c >= Channel.Separation)
+                if (include.IsChecked == true && snapshot.Plots.Any(c => c.IsComparison())
                     && snapshot.Layers.Count(l => l.Visible) < 2)
                     throw new InvalidDataException("Show two trajectories to export comparison plots.");
                 if (format >= 2)

@@ -120,11 +120,13 @@ namespace Bloch
             xyz.Click += delegate { Edit(f => { f.Plots.Clear(); f.Plots.AddRange(Components); }); };
             menu.Items.Add(xyz);
             menu.Items.Add(new Separator());
-            foreach (var channel in Components.Concat(new[] { Channel.Length, Channel.Separation, Channel.Angle }))
+            foreach (var channel in Components.Concat(new[] {
+                Channel.Length, Channel.Theta, Channel.Phi, Channel.Separation, Channel.Angle }))
             {
                 var item = new MenuItem { Header = PlotLayout.Title(channel), IsCheckable = true, StaysOpenOnClick = true,
                     IsChecked = Scene.Plots.Contains(channel) };
-                if (channel >= Channel.Separation) item.ToolTip = "Compare the first two visible trajectories";
+                if (channel.IsDirection()) item.FontFamily = Find<CheckBox>("Angles").FontFamily;
+                if (channel.IsComparison()) item.ToolTip = "Compare the first two visible trajectories";
                 item.Click += delegate {
                     Edit(f => {
                         if (item.IsChecked) f.Plots.Add(channel);
@@ -231,12 +233,12 @@ namespace Bloch
             string time = Scene.Duration < .1 || Scene.Duration > 1000 ? Numbers.Short(Scene.Time) :
                 Scene.Time.ToString("0.00", Numbers.Invariant);
             Text("Time").Text = "t = " + time + " s";
-            if (Scene.Plots.Any(c => c >= Channel.Separation))
+            if (Scene.Plots.Any(c => c.IsComparison()))
             {
                 var pair = Scene.Layers.Where(x => x.Visible).Take(2).ToArray();
                 if (pair.Length == 2)
                 {
-                    foreach (var channel in Scene.Plots.Where(c => c >= Channel.Separation))
+                    foreach (var channel in Scene.Plots.Where(c => c.IsComparison()))
                     {
                         double value = Figure.Measure(channel, pair[0].Value(Scene.Time), pair[1].Value(Scene.Time));
                         Text("Index").Text += "\n" + (channel == Channel.Angle ? "Angle" : "Separation") + "  " +
