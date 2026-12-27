@@ -40,6 +40,7 @@ namespace Bloch
             if (interpolate)
                 foreach (var layer in scene.Layers)
                     if (layer.Arrow || layer.Tip || layer.Stroke != Stroke.Points) layer.Sampling = Sampling.Linear;
+            scene.Validate();
         }
 
         public double Time(int index) { return start + span * plan.Fraction(index); }

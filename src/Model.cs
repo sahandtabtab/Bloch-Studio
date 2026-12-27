@@ -124,6 +124,27 @@ namespace Bloch
         }
         public V Value(double t) { return Run == null ? Data.Sample(Local(t), Sampling) : Run.Value(Local(t)); }
 
+        // Reuse the same immutable display grid for trails, plots and exported frames.
+        // Point marks always represent original sample times.
+        Track pathSource, labPath;
+        bool refined;
+        double pathHz;
+        public Track Path(ReferenceFrame frame)
+        {
+            if (!frame.Moving) return Data;
+            bool refine = Sampling == Sampling.Linear && Stroke != Stroke.Points;
+            if (Data != pathSource || pathHz != frame.Hz || refined != refine)
+            {
+                Func<double,V> sample = null;
+                if (refine) sample = t => Run == null ? Data.Sample(t, Sampling.Linear) : Run.Value(t);
+                labPath = frame.Path(Data, sample);
+                pathSource = Data;
+                pathHz = frame.Hz;
+                refined = refine;
+            }
+            return labPath;
+        }
+
         public void Validate()
         {
             if (Run != null && (Data != Run.Mean || Run.Preview || Sampling != Sampling.Linear))
@@ -168,6 +189,7 @@ namespace Bloch
         public int Selected;
         public Layer Active { get { return Layers[Selected]; } }
         public Camera View = Camera.Home;
+        public ReferenceFrame Frame = new ReferenceFrame(false, 1);
         public SortedList<double, Camera> Keys = new SortedList<double, Camera>();
         public bool Ease = true;
         public bool Axes = true, Labels = true, Equator = true, Grid, Projection, Angles, Dark, Minimal;
@@ -232,7 +254,13 @@ namespace Bloch
         {
             if (Layers.Count < 1 || Layers.Count > MaxLayers || Selected < 0 || Selected >= Layers.Count)
                 throw new InvalidDataException("A figure needs 1 to " + MaxLayers + " trajectories and a valid selection.");
-            foreach (var layer in Layers) layer.Validate();
+            foreach (var layer in Layers)
+            {
+                layer.Validate();
+                if (Frame.Moving && layer.Sampling == Sampling.Linear && layer.Stroke != Stroke.Points)
+                    Frame.CheckGrid(layer.Data);
+                if (Frame.Moving && layer.Run != null) Frame.CheckGrid(layer.Run.Sequence.Input);
+            }
             if (Plots.Distinct().Count() != Plots.Count || Plots.Any(c => !Enum.IsDefined(typeof(Channel), c)))
                 throw new InvalidDataException("Choose each plot at most once.");
             View.Validate();

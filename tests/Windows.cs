@@ -64,6 +64,17 @@ namespace Bloch
                     var format = (Button)rows[0].Children[1];
                     var runtime = (TextBox)rows[3].Children[1];
                     var rate = (TextBox)rows[4].Children[1];
+                    var reference = (Button)rows[6].Children[1];
+                    var frequency = (TextBox)rows[7].Children[1];
+                    bool wasLab = rows[7].Visibility == Visibility.Visible;
+                    Check(wasLab == (capture == "simulation-export"), "export inherits current reference frame " +
+                        capture + " " + rows[7].Visibility + " " + frequency.Text);
+                    reference.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    var frameMenu = reference.ContextMenu;
+                    frameMenu.IsOpen = false;
+                    ((MenuItem)frameMenu.Items[wasLab ? 0 : 1]).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                    Check((rows[7].Visibility == Visibility.Visible) != wasLab, "override export frame");
+                    if (!wasLab) frequency.Text = "100";
                     Check(rows[3].Visibility == Visibility.Collapsed, "duration hidden on stills");
                     foreach (int index in new[] { 3, 4, 5 })
                     {
@@ -79,6 +90,8 @@ namespace Bloch
                     rate.Text = "7";
                     Check(fields.Children.OfType<TextBlock>().Any(t => t.Text.Contains("9 frames") && t.Text.Contains("7.2 fps")),
                         "export reports effective fps");
+                    Check(fields.Children.OfType<TextBlock>().Any(t => t.Text.Contains("Larmor turn")) != wasLab,
+                        "fast lab playback warns about temporal aliasing");
                     Check(fields.Children.OfType<CheckBox>().Last().IsChecked == true, "interpolate by default");
                     content.UpdateLayout();
                 }
@@ -140,6 +153,23 @@ namespace Bloch
                 Near(editor.Scene.Time, whenSelected, "changing the palette preserves time");
             };
             double at = editor.Scene.Time;
+            var camera = editor.Scene.View;
+            click("Lab");
+            Check(editor.Playing && editor.Scene.Frame.Lab && editor.Scene.View.Equals(camera)
+                && editor.Scene.Time == at, "switch frame while playing without moving camera");
+            var hz = (TextBox)editor.Root.FindName("LarmorHz");
+            hz.RaiseEvent(new KeyboardFocusChangedEventArgs(Keyboard.PrimaryDevice, Environment.TickCount, null, hz)
+                { RoutedEvent = Keyboard.GotKeyboardFocusEvent });
+            hz.Text = "0.25";
+            hz.RaiseEvent(new KeyboardFocusChangedEventArgs(Keyboard.PrimaryDevice, Environment.TickCount, hz, null)
+                { RoutedEvent = Keyboard.LostKeyboardFocusEvent });
+            Check(editor.Scene.Frame.Hz == .25 && editor.Playing && editor.Scene.Time == at, "changing Hz keeps position");
+            click("Rotating");
+            Check(!editor.Scene.Frame.Lab && editor.Scene.Frame.Hz == .25 && editor.Playing, "retain Larmor frequency");
+            click("Undo");
+            Check(editor.Scene.Frame.Lab && editor.Playing, "undo restores frame during playback");
+            click("Redo");
+            Check(!editor.Scene.Frame.Lab, "redo restores rotating view");
             click("Theme");
             Check(editor.Playing && editor.Scene.Dark && editor.Scene.Time >= at, "theme keeps the live playhead");
             click("Undo");
@@ -217,7 +247,9 @@ namespace Bloch
             Check(editor.Scene.Active.Sampling == Sampling.Linear && duration.Text == "0.5", "use CSV timing with XYZ interpolation");
             click("Theme");
             DialogCheck(owner, "Export figure", "export-dark", false);
+            Check(!editor.Scene.Frame.Lab, "rotating before first export");
             editor.ExportFigure();
+            Check(!editor.Scene.Frame.Lab && editor.Scene.Frame.Hz == .25, "export override leaves preview intact");
             Near(editor.Scene.PlaybackSeconds, .5, "export duration independent of preview");
             click("Loop");
             click("Play");
@@ -244,6 +276,12 @@ namespace Bloch
             PlayFor(450);
             Check(editor.Scene.Active.Run.Members.Length == 41, "background ensemble completes");
             var original = editor.Scene.Active.Run;
+            choose("Hamiltonian", 1);
+            PlayFor(450);
+            Check(editor.Scene.Active.Run.Sequence.PositiveHamiltonian, "legacy Hamiltonian choice");
+            click("Undo");
+            click("Lab");
+            Check(editor.Scene.Frame.Lab && editor.Scene.Active.Run == original, "lab frame shares ensemble run");
             var wave = (WaveView)((Grid)editor.Root.FindName("WaveGrid")).Children[0];
             wave.Update(new Point(100, 2), false);
             wave.Update(new Point(184, 5), false);
@@ -264,6 +302,7 @@ namespace Bloch
             Check(((Grid)editor.Root.FindName("Plot")).Visibility == Visibility.Visible, "switch to synchronized plots");
             DialogCheck(owner, "Export figure", "simulation-export", false);
             editor.ExportFigure();
+            Check(editor.Scene.Frame.Lab, "export override leaves the ensemble in lab view");
             DialogCheck(owner, "Spin ensemble", "ensemble-grid", true);
             click("Ensemble");
             PlayFor(700);

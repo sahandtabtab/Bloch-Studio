@@ -98,7 +98,7 @@ namespace Bloch
             AngleArc polar = null, azimuth = null;
             if (f.Angles && f.Active.Visible)
             {
-                V value = f.Active.Value(f.Time);
+                V value = f.Frame.Value(f.Active, f.Time);
                 var angles = new PolarAngles(value);
                 if (!double.IsNaN(angles.Theta))
                 {
@@ -126,7 +126,7 @@ namespace Bloch
                 }
             }
             foreach (var layer in f.Layers)
-                if (layer.Visible) Marker(layer, f.Time, f.Projection);
+                if (layer.Visible) Marker(layer, f.Time, f.Projection, f.Frame);
             string halo = transparent ? null : colors.Shell;
             if (polar != null) polar.Number(art, halo);
             if (azimuth != null) azimuth.Number(art, halo);

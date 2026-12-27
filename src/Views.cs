@@ -133,7 +133,8 @@ namespace Bloch
             {
                 if (!l.Visible || l.Trail == Trail.None) continue;
                 int start, last;
-                Projection.Bounds(l, scene.Time, out start, out last);
+                var data = l.Path(scene.Frame);
+                Projection.Bounds(l, data, scene.Time, out start, out last);
                 // Keep dashed paths continuous. Adjacent solid blocks share their boundary vertex.
                 if (moved || l.Stroke == Stroke.Dashed)
                 {
@@ -143,7 +144,7 @@ namespace Bloch
                 int overlap = l.Stroke == Stroke.Points ? 0 : 1;
                 int end = last + 1 - overlap;
                 // Reuse most of a short trail early, and bound the number of draws for dense data.
-                int blockSize = l.Data.Count < 4096 ? 256 : 512;
+                int blockSize = data.Count < 4096 ? 256 : 512;
                 while (start < end)
                 {
                     int next = Math.Min(end, start + blockSize - start % blockSize);
@@ -175,7 +176,7 @@ namespace Bloch
         Artwork Part(Layer layer, int first, int last, double? time)
         {
             var part = new Artwork(Projection.Size, Projection.Size);
-            new Projection(view, colors, part).Trace(layer, first, last, time);
+            new Projection(view, colors, part).Trace(layer, scene.Frame, first, last, time);
             return part;
         }
     }

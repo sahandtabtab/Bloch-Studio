@@ -46,7 +46,11 @@ namespace Bloch
                     layer.SetRun(new SpinRun(Sequence.Example(1)));
                     designing = curves = true;
                     Edit(f => {
-                        if (f.Demo) { f.Layers.Clear(); f.Keys.Clear(); f.Demo = false; f.Ease = true; }
+                        if (f.Demo)
+                        {
+                            f.Layers.Clear(); f.Keys.Clear(); f.Demo = false; f.Ease = true;
+                            if (!f.Frame.Lab && f.Frame.Hz == 1) f.Frame = new ReferenceFrame(false, 3000);
+                        }
                         f.Selected = f.Layers.Count;
                         f.Layers.Add(layer);
                         if (f.Layers.Count == 1 || !f.RunSeconds.HasValue) f.RunSeconds = 5;
@@ -236,7 +240,7 @@ namespace Bloch
 
         void ShowFinal(SpinRun run)
         {
-            V v = run.Mean.At(run.Mean.Count - 1);
+            V v = Scene.Frame.At(run.Mean.At(run.Mean.Count - 1), run.Mean.End);
             Text("FinalValue").Text = (run.Preview ? "Preview" : "Final") + (run.Members.Length == 1 ? " M" : " mean") +
                 "   (" + string.Join(", ", new[] { v.X, v.Y, v.Z }.Select(x => x.ToString("0.###", Numbers.Invariant))) + ")";
         }
@@ -256,6 +260,7 @@ namespace Bloch
             Button("EditControls").Visibility = Shown(Scene.Active.Run != null);
             Ui.ButtonText(Button("EditControls"), "Simulate", "Edit controls");
             waves.Set(ShowWaves ? Scene : null, Seconds[unit], Units[unit]);
+            waves.ToolTip = Scene.Frame.Lab ? "Edit the rotating-frame controls. The sphere and field plots show the lab frame." : null;
             if (!Editing) return;
             var run = Scene.Active.Run;
             var s = run.Sequence;

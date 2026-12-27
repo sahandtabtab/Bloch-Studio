@@ -130,6 +130,15 @@ namespace Bloch
             click("Simulate");
             Check(editor.Scene.Active.Run != null && editor.Scene.Layers.Count == 1, "start simulation");
             Capture(root, 1400, 880, "simulation");
+            var run = editor.Scene.Active.Run;
+            var t = editor.Scene.Time;
+            var view = editor.Scene.View;
+            click("Lab");
+            Check(editor.Scene.Frame.Lab && editor.Scene.Frame.Hz == 3000 && editor.Scene.Active.Run == run &&
+                editor.Scene.Time == t && editor.Scene.View.Equals(view) && !editor.Playing, "lab toggle preserves paused simulation");
+            Capture(root, 1400, 880, "simulation-lab");
+            click("Rotating");
+            Check(!editor.Scene.Frame.Lab && editor.Scene.Active.Run == run, "return to rotating view without rerunning");
             editor.Edit(f => { f.Active.SetRun(new SpinRun(Sequence.Example(3))); f.Seek(.00038); });
             Capture(root, 1400, 880, "echo");
             editor.Edit(f => { f.Plots.AddRange(new[] { Channel.Bx, Channel.X }); f.Seek(.00026); });
@@ -138,6 +147,9 @@ namespace Bloch
             click("Simulate");
             editor.Edit(f => f.Theme = 3);
             Capture(root, 980, 620, "small-simulation");
+            click("Lab");
+            Capture(root, 980, 620, "lab-compact");
+            click("Rotating");
             click("Simulate");
             Check(editor.Scene.Active.Run != null && ((Grid)root.FindName("Plot")).Visibility == Visibility.Visible, "return to figure");
             click("EditControls");

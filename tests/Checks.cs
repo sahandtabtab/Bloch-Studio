@@ -216,6 +216,7 @@ namespace Bloch
                 }
                 ModelChecks();
                 SimulationChecks();
+                ReferenceFrameChecks();
                 if (args.Length > 0 && !string.IsNullOrEmpty(args[0]))
                 {
                     var t = Read(File.ReadAllText(args[0]), 15);

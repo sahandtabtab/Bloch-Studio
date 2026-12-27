@@ -206,6 +206,9 @@ namespace Bloch
             var pixels = new TextBox();
             var fps = new TextBox { IsEnabled = snapshot.Duration > 0 };
             var seconds = new TextBox { Text = Numbers.Exact(snapshot.PlaybackSeconds), IsEnabled = snapshot.Duration > 0 };
+            bool lab = snapshot.Frame.Lab;
+            var frequency = new TextBox { Text = Numbers.Exact(snapshot.Frame.Hz),
+                ToolTip = "Larmor frequency in Hz for this export only" };
             var interpolate = new CheckBox { Content = "Interpolate XYZ between samples", IsChecked = true,
                 Visibility = Visibility.Collapsed, Margin = new Thickness(0, 2, 0, 6),
                 ToolTip = "Smooth moving vectors and paths. Clear to use each layer’s sampling setting." };
@@ -245,6 +248,8 @@ namespace Bloch
                     info.Text = plan.Count + (plan.Count == 1 ? " frame" : " frames") + "  ·  " +
                         Numbers.Short(plan.Seconds) + " s  ·  " + Numbers.Short(plan.Rate) + " fps";
                     if (format == 3) info.Text += snapshot.Loop ? "  ·  Loop" : "  ·  Play once";
+                    if (lab && snapshot.Duration * Math.Abs(Numbers.Read(frequency.Text, ReferenceFrame.FrequencyLabel)) * 8 > plan.Count)
+                        info.Text += "\nFewer than 8 frames per Larmor turn. Increase duration or fps to avoid apparent slow or reversed motion.";
                 }
                 catch (InvalidDataException ex) { info.Text = ex.Message; }
             };
@@ -268,6 +273,14 @@ namespace Bloch
             form.Row("Duration (s)", seconds);
             form.Row("Target fps", fps);
             form.Choice("Figure theme", Themes, snapshot.Theme, i => snapshot.Theme = i);
+            form.Choice("View", Frames, lab ? 1 : 0, i => {
+                lab = i == 1;
+                ((DockPanel)frequency.Parent).Visibility = Shown(lab);
+                describe();
+            });
+            form.Row(ReferenceFrame.FrequencyLabel, frequency);
+            ((DockPanel)frequency.Parent).Visibility = Shown(lab);
+            frequency.TextChanged += delegate { describe(); };
             mm.TextChanged += delegate { describe(); };
             pixels.TextChanged += delegate { describe(); };
             fps.TextChanged += delegate { describe(); };
@@ -290,6 +303,8 @@ namespace Bloch
             Animation animation = null;
             if (!form.Accept(() => {
                 updatePlots();
+                snapshot.Frame = new ReferenceFrame(lab, lab ? Numbers.Read(frequency.Text, ReferenceFrame.FrequencyLabel) : snapshot.Frame.Hz);
+                snapshot.Validate();
                 if (snapshot.Plots.Any(c => c.IsField()) && !snapshot.Layers.Any(l => l.Visible && l.Run != null))
                     throw new InvalidDataException("Show a simulated trajectory to export its controls.");
                 if (snapshot.Plots.Any(c => c.IsComparison())

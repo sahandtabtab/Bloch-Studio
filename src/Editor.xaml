@@ -305,6 +305,21 @@
           <CheckBox x:Name="Angles" Content="(θ, φ)" FontFamily="Cambria, Cambria Math, Times New Roman" FontSize="17"
                     AutomationProperties.Name="Polar and azimuthal angles"
                     ToolTip="Selected trajectory in degrees · θ from +Z · φ from +X toward +Y"/>
+          <TextBlock Text="F R A M E" Style="{StaticResource Caption}" Margin="0,13,0,6"/>
+          <UniformGrid Columns="2">
+            <Button x:Name="Rotating" Content="Rotating" FontSize="15" Padding="1,5" Margin="0,0,2,0"
+                    AutomationProperties.Name="Rotating frame" ToolTip="View the original trajectories and rotating-frame controls"/>
+            <Button x:Name="Lab" Content="Lab" FontSize="15" Padding="1,5" Margin="2,0,0,0"
+                    AutomationProperties.Name="Lab frame" ToolTip="Rotate all trajectories about Z at their physical timestamps"/>
+          </UniformGrid>
+          <DockPanel x:Name="FrequencyRow" Margin="0,6,0,0" TextElement.FontFamily="Cambria"
+                     ToolTip="Larmor frequency in Hz · The frames coincide at source time zero. Positive values turn +X toward −Y.">
+            <TextBlock Text="ω₀/(2π)" VerticalAlignment="Center" Margin="0,0,6,0"/>
+            <TextBlock Text="Hz" VerticalAlignment="Center" DockPanel.Dock="Right" Margin="5,0,0,0"/>
+            <TextBox x:Name="LarmorHz" FontSize="15" Padding="4,4" AutomationProperties.Name="Larmor frequency in Hz"/>
+          </DockPanel>
+          <TextBlock x:Name="FrameWarning" FontSize="13" Foreground="{DynamicResource Gold}" Margin="0,5,0,0"
+                     TextWrapping="Wrap" Text="Fast precession. Increase playback duration to resolve each turn."/>
           <Border Style="{StaticResource Divider}"/>
           <TextBlock Text="At playhead" Style="{StaticResource Heading}"/>
           <TextBlock x:Name="ReadName" TextTrimming="CharacterEllipsis" FontWeight="Bold" Margin="0,0,0,7"/>

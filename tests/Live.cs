@@ -33,6 +33,8 @@ namespace Bloch
             var echo = EchoFigure();
             editor.Edit(f => { f.Layers = echo.Layers; f.Keys.Clear(); f.View = echo.View; f.Plots = echo.Plots; });
             LiveRun(editor, "Echo with 41 vectors and two panels");
+            editor.Edit(f => f.Frame = new ReferenceFrame(true, 3000));
+            LiveRun(editor, "Lab echo with 41 vectors and two panels");
             window.Hide();
         }
 

@@ -18,7 +18,7 @@ namespace Bloch
                 null, 0, false, color);
         }
 
-        public static Artwork Plot(SpinRun run, Palette p, int metric, bool gain)
+        public static Artwork Plot(SpinRun run, Palette p, int metric, bool gain, ReferenceFrame frame = default(ReferenceFrame))
         {
             var a = new Artwork(640, 388);
             Fill(a, 0, 0, a.Width, a.Height, p.Paper);
@@ -34,7 +34,7 @@ namespace Bloch
             double ymin = grid ? s.MinOffset : low, ymax = grid ? s.MaxOffset : peak;
             const double left = 90, top = 61, height = 254;
             double width = grid ? 444 : 494;
-            string label = "Final " + Labels[metric];
+            string label = "Final " + Labels[metric] + (frame.Lab ? " · lab" : "");
             a.Text(new Point(320, 21), grid ? label + "    ·    Offset (rad/s) vs RF gain" : label, 21, p.Ink);
             a.Text(new Point(left + width / 2, 365), gain ? "RF gain" : "Additional offset (rad/s)", 17, p.Ink);
             int n = s.Count;
@@ -58,7 +58,7 @@ namespace Bloch
             {
                 for (int j = 0; j < run.Members.Length; j++)
                 {
-                    double fraction = (y(run.Final(j)) - low) / (peak - low);
+                    double fraction = (y(frame.At(run.Final(j), run.Mean.End)) - low) / (peak - low);
                     Fill(a, left + (j % n) * width / n, top + (n - 1 - j / n) * height / n,
                         width / n + .2, height / n + .2, p.Ramp(fraction));
                 }
@@ -73,7 +73,7 @@ namespace Bloch
                 for (int i = 0; i < pts.Length; ++i)
                 {
                     double t = xmin == xmax ? .5 : (x(run.Members[i]) - xmin) / (xmax - xmin);
-                    pts[i] = new Point(left + width*t, top + height * (peak - y(run.Final(i))) / (peak-low));
+                    pts[i] = new Point(left + width*t, top + height * (peak - y(frame.At(run.Final(i), run.Mean.End))) / (peak-low));
                 }
                 if (s.Sweep != Sweep.Custom) a.Path(pts, p.Accent, 2);
                 foreach (Point pt in pts) a.Circle(pt, pts.Length > 120 ? 1.7 : 3, p.Accent);
@@ -93,7 +93,7 @@ namespace Bloch
             var view = new Image { Width = 640, Height = 388, Margin = new Thickness(0,8,0,12) };
             Artwork chart = null;
             Action update = () => {
-                chart = Response.Plot(run, palette, metric, gain);
+                chart = Response.Plot(run, palette, metric, gain, Scene.Frame);
                 view.Source = new DrawingImage(chart.Drawing());
             };
             form.Choice("Show", Response.Labels, metric, i => { metric = i; update(); });

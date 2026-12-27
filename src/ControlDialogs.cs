@@ -70,7 +70,9 @@ namespace Bloch
 
         void SaveControls()
         {
-            Ui.Options(Button("SaveWaves"), new[] { "Control values", "Physical field (rad/s)", "Magnetization XYZ", "Final states" }, -1,
+            string frame = Scene.Frame.Lab ? " · lab" : " · rotating";
+            Ui.Options(Button("SaveWaves"), new[] { "Control values", "Physical field (rad/s)" + frame,
+                "Magnetization XYZ" + frame, "Final states" + frame }, -1,
                 i => Try(() => ExportData(i)));
         }
 
@@ -78,19 +80,19 @@ namespace Bloch
         {
             var dialog = new SaveFileDialog { Title = "Save CSV", DefaultExt = ".csv", Filter = "CSV|*.csv", OverwritePrompt = true,
                 FileName = new[] { "Controls", "Field", "Magnetization", "Final states" }[choice] + ".csv" };
-            if (dialog.ShowDialog(window) == true) WriteText(dialog.FileName, DataCsv(Scene.Active.Run, choice));
+            if (dialog.ShowDialog(window) == true) WriteText(dialog.FileName, DataCsv(Scene.Active.Run, choice, Scene.Frame));
         }
 
-        internal static string DataCsv(SpinRun run, int choice)
+        internal static string DataCsv(SpinRun run, int choice, ReferenceFrame frame = default(ReferenceFrame))
         {
             var s = run.Sequence;
             if (choice == 0) return (s.Normalized ? "t,ux,uy,uz\n" : "t,bx,by,bz\n") + Project.Rows(s.Input);
-            if (choice == 1) return "t,bx,by,bz\n" + Project.Rows(Sequence.Transform(s.Input, s.Calibrate));
-            if (choice == 2) return "t,Mx,My,Mz\n" + Project.Rows(run.Mean);
+            if (choice == 1) return "t,bx,by,bz\n" + Project.Rows(frame.Fields(s));
+            if (choice == 2) return "t,Mx,My,Mz\n" + Project.Rows(frame.Path(run.Mean, run.Value));
             var csv = new StringBuilder("gain,offset,weight,Mx,My,Mz\n");
             for (int j = 0; j < run.Members.Length; ++j)
             {
-                V p = run.Members[j], v = run.Final(j);
+                V p = run.Members[j], v = frame.At(run.Final(j), run.Mean.End);
                 csv.AppendLine(string.Join(",", new[] { p.X,p.Y,p.Z,v.X,v.Y,v.Z }.Select(Numbers.Exact)));
             }
             return csv.ToString();

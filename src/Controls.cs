@@ -12,6 +12,7 @@ namespace Bloch
     {
         static readonly string[] Trails = { "To playhead", "Full path", "Last 20% of duration", "Off" };
         static readonly string[] Modes = { "Hold samples", "Linear XYZ" };
+        static readonly string[] Frames = { "Rotating frame", "Lab frame" };
         static readonly Channel[] Components = { Channel.X, Channel.Y, Channel.Z };
         static readonly double[] Weights = { .5, .75, 1, 1.25, 1.5, 2, 3 };
         static readonly string[] ColorNames = { "Blue", "Amber", "Violet", "Teal", "Rose", "Slate" };
@@ -27,16 +28,18 @@ namespace Bloch
         void Field(string id, Action<Figure, string> update)
         {
             var box = Find<TextBox>(id);
-            string original = "";
+            string original = null;
             box.GotKeyboardFocus += delegate { original = box.Text; box.SelectAll(); };
             box.KeyDown += (s, e) => {
                 if (e.Key == Key.Escape) box.Text = original;
                 if (e.Key == Key.Enter || e.Key == Key.Escape) { Root.Focus(); e.Handled = true; }
             };
             box.LostKeyboardFocus += delegate {
-                if (updating || box.Text == original) return;
+                var previous = original;
+                original = null;
+                if (updating || previous == null || box.Text == previous) return;
                 var text = box.Text.Trim();
-                box.Text = original;
+                box.Text = previous;
                 Try(() => Edit(f => update(f, text)));
             };
         }
@@ -84,6 +87,9 @@ namespace Bloch
             }));
             Click("Loop", () => Edit(f => f.Loop = !f.Loop));
             Field("Duration", (f, text) => f.RunSeconds = Numbers.Read(text, "Duration"));
+            Click("Rotating", () => SwitchFrame(false));
+            Click("Lab", () => SwitchFrame(true));
+            Field("LarmorHz", (f, text) => f.Frame = new ReferenceFrame(f.Frame.Lab, Numbers.Read(text, ReferenceFrame.FrequencyLabel)));
             Click("Plots", PlotOptions);
             Click("Trail", () => Ui.Options(Button("Trail"), Trails, (int)Scene.Active.Trail,
                 i => Edit(f => f.Active.Trail = (Trail)i)));
@@ -143,7 +149,9 @@ namespace Bloch
                     IsChecked = Scene.Plots.Contains(channel) };
                 if (channel.IsDirection()) item.FontFamily = Find<CheckBox>("Angles").FontFamily;
                 if (channel.IsComparison()) item.ToolTip = "Compare the first two visible trajectories";
-                if (channel.IsField()) item.ToolTip = "Calibrated nominal field in rad/s, before ensemble variations";
+                if (channel.IsField()) item.ToolTip = Scene.Frame.Lab ?
+                    "Nominal lab field in rad/s, including the longitudinal bias" :
+                    "Calibrated nominal field in rad/s, before ensemble variations";
                 item.Click += delegate {
                     if (Editing) curves = false;
                     Edit(f => {
@@ -168,6 +176,28 @@ namespace Bloch
             menu.IsOpen = true;
         }
 
+        void SwitchFrame(bool lab)
+        {
+            if (lab != Scene.Frame.Lab)
+                Edit(f => f.Frame = new ReferenceFrame(lab, f.Frame.Hz));
+        }
+
+        void RefreshFrame()
+        {
+            var frame = Scene.Frame;
+            foreach (string name in new[] { "Rotating", "Lab" })
+            {
+                bool active = frame.Lab == (name == "Lab");
+                var button = Button(name);
+                button.BorderBrush = Palette.Brush(active ? palette.Accent : palette.Rule);
+                button.Background = Palette.Brush(active ? palette.Hover : palette.Panel);
+                button.Foreground = Palette.Brush(active ? palette.Accent : palette.Ink);
+            }
+            Find<DockPanel>("FrequencyRow").Visibility = Shown(frame.Lab);
+            Find<TextBox>("LarmorHz").Text = Numbers.Exact(frame.Hz);
+            Text("FrameWarning").Visibility = Shown(frame.Moving && Scene.Duration * Math.Abs(frame.Hz) > Scene.PlaybackSeconds * 6);
+        }
+
         void Refresh()
         {
             updating = true;
@@ -181,6 +211,7 @@ namespace Bloch
                         (side == "Left" ? new Thickness(0, 0, 1, 0) : new Thickness(1, 0, 0, 0));
             }
             var l = Scene.Active;
+            RefreshFrame();
             RefreshSimulation();
             Text("Title").Text = Scene.Demo ? "Trajectory comparison" : fileName;
             Button("Undo").IsEnabled = undo.Count > 0;
@@ -250,7 +281,7 @@ namespace Bloch
                 if (zoom.Content as string != label) zoom.Content = label;
             }
             var l = Scene.Active;
-            var v = l.Value(Scene.Time);
+            var v = Scene.Frame.Value(l, Scene.Time);
             double[] components = { v.X, v.Y, v.Z, v.Length };
             for (int i = 0; i < values.Length; i++)
             {
@@ -277,7 +308,7 @@ namespace Bloch
                 {
                     foreach (var channel in Scene.Plots.Where(c => c.IsComparison()))
                     {
-                        double value = Figure.Measure(channel, pair[0].Value(Scene.Time), pair[1].Value(Scene.Time));
+                        double value = Figure.Measure(channel, Scene.Frame.Value(pair[0], Scene.Time), Scene.Frame.Value(pair[1], Scene.Time));
                         Text("Index").Text += "\n" + (channel == Channel.Angle ? "Angle" : "Separation") + "  " +
                             (double.IsNaN(value) ? "undefined" : Numbers.Short(value) + (channel == Channel.Angle ? "°" : ""));
                     }

@@ -27,6 +27,7 @@ namespace Bloch
         readonly double start, duration, left, span;
         readonly bool exporting;
         SortedSet<double> times;
+        readonly Dictionary<Layer, Track> fields = new Dictionary<Layer, Track>();
 
         public static string Title(Channel channel)
         {
@@ -160,9 +161,9 @@ namespace Bloch
             }
         }
 
-        static double Field(Channel channel, Sequence s, V input)
+        static double Field(Channel channel, V value)
         {
-            return WaveStroke.Get(s.Calibrate(input), (int)channel - (int)Channel.Bx);
+            return WaveStroke.Get(value, (int)channel - (int)Channel.Bx);
         }
 
         double FieldPeak(Channel c)
@@ -172,8 +173,14 @@ namespace Bloch
             {
                 if (layer.Run == null) continue;
                 var s = layer.Run.Sequence;
-                for (int i = 0; i < s.Input.Count; ++i)
-                    max = Math.Max(max, Math.Abs(Field(c, s, s.Input.At(i))));
+                Track data;
+                if (!fields.TryGetValue(layer, out data))
+                    fields[layer] = data = scene.Frame.Fields(s);
+                for (int i = 0; i < data.Count; ++i)
+                    max = Math.Max(max, Math.Abs(Field(c, data.At(i))));
+                if (s.Mode == Sampling.Hold && scene.Frame.Moving)
+                    for (int i = 1; i < s.Input.Count; ++i)
+                        max = Math.Max(max, Math.Abs(Field(c, scene.Frame.Field(s, s.Input.At(i - 1), s.Input.Time(i)))));
             }
             return max > 0 ? max : 1;
         }
@@ -181,15 +188,24 @@ namespace Bloch
         void FieldTrace(Row row, Layer layer)
         {
             var s = layer.Run.Sequence;
+            Track data = fields[layer];
             var points = new List<Point>();
             string color = ink.Colors[layer.Color];
-            for (int i = 0; i < s.Input.Count; ++i)
+            int edge = 1;
+            for (int i = 0; i < data.Count; ++i)
             {
-                var p = new Point(X(s.Input.Time(i) + layer.Offset), row.Y(Field(row.Channel, s, s.Input.At(i))));
+                double t = data.Time(i);
+                var p = new Point(X(t + layer.Offset), row.Y(Field(row.Channel, data.At(i))));
                 if (layer.Stroke == Stroke.Points) Chart.Circle(p, 2.7, color);
                 else
                 {
-                    if (i > 0 && s.Mode == Sampling.Hold) points.Add(new Point(p.X, points[points.Count - 1].Y));
+                    if (s.Mode == Sampling.Hold && edge < s.Input.Count && t == s.Input.Time(edge))
+                    {
+                        // A held envelope still rotates up to the left limit of a lab-frame edge.
+                        var before = scene.Frame.Field(s, s.Input.At(edge - 1), t);
+                        points.Add(new Point(p.X, row.Y(Field(row.Channel, before))));
+                        edge++;
+                    }
                     points.Add(p);
                 }
             }
@@ -209,7 +225,7 @@ namespace Bloch
 
         void Trace(Row row, Layer layer)
         {
-            var data = layer.Data;
+            var data = layer.Path(scene.Frame);
             string color = ink.Colors[layer.Color];
             bool dots = layer.Stroke == Stroke.Points || data.Count == 1;
             bool linear = layer.Sampling == Sampling.Linear;
@@ -271,7 +287,9 @@ namespace Bloch
                         for (int step = 1; step < steps; ++step)
                         {
                             double u = (double)step / steps;
-                            add(leftX + (rightX - leftX) * u, a + (b - a) * u);
+                            double t = data.Time(i - 1) + (data.Time(i) - data.Time(i - 1)) * u;
+                            add(leftX + (rightX - leftX) * u, scene.Frame.Moving ?
+                                scene.Frame.Value(layer, t + layer.Offset) : a + (b - a) * u);
                         }
                     }
                 }
@@ -289,12 +307,15 @@ namespace Bloch
                 int steps = (int)Math.Ceiling(span * 2);
                 for (int i = 0; i <= steps; i++) times.Add(start + duration * ((double)i / steps));
                 foreach (var layer in visible.Take(2))
-                    for (int i = 0; i < layer.Data.Count; ++i) times.Add(layer.Data.Time(i) + layer.Offset);
+                {
+                    var data = layer.Path(scene.Frame);
+                    for (int i = 0; i < data.Count; ++i) times.Add(data.Time(i) + layer.Offset);
+                }
             }
             var points = new List<Point>();
             foreach (double time in times)
             {
-                double v = Figure.Measure(row.Channel, visible[0].Value(time), visible[1].Value(time));
+                double v = Figure.Measure(row.Channel, scene.Frame.Value(visible[0], time), scene.Frame.Value(visible[1], time));
                 if (double.IsNaN(v)) { Chart.Path(points, ink.Accent, 1.8); points.Clear(); }
                 else points.Add(new Point(X(time), row.Y(v)));
             }
@@ -325,9 +346,11 @@ namespace Bloch
                         {
                             if (layer.Run == null) continue;
                             var s = layer.Run.Sequence;
-                            v = Field(row.Channel, s, s.Input.Sample(layer.Local(time), s.Mode));
+                            double local = layer.Local(time);
+                            v = Field(row.Channel, scene.Frame.Field(s, s.Input.Sample(local, s.Mode), local));
                         }
-                        else v = Figure.Measure(row.Channel, layer.Value(time), row.Comparison ? visible[1].Value(time) : new V());
+                        else v = Figure.Measure(row.Channel, scene.Frame.Value(layer, time),
+                            row.Comparison ? scene.Frame.Value(visible[1], time) : new V());
                         if (!double.IsNaN(v))
                         {
                             double t = row.Comparison ? time : Numbers.Clamp(time, layer.Start, layer.End);

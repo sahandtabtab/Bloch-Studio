@@ -88,9 +88,8 @@ namespace Bloch
             if (dir == Z) Label(Center - displacement * length, "|1⟩");
         }
 
-        internal static void Bounds(Layer layer, double time, out int start, out int last)
+        internal static void Bounds(Layer layer, Track data, double time, out int start, out int last)
         {
-            var data = layer.Data;
             double now = layer.Local(time);
             last = layer.Trail == Trail.Entire ? data.Count - 1 : data.Index(now);
             start = 0;
@@ -102,10 +101,10 @@ namespace Bloch
             }
         }
 
-        internal void Trace(Layer layer, int start, int last, double? time)
+        internal void Trace(Layer layer, ReferenceFrame frame, int start, int last, double? time)
         {
             var color = colors.Colors[layer.Color];
-            var data = layer.Data;
+            var data = layer.Path(frame);
             if (layer.Stroke == Stroke.Points)
             {
                 for (int i = start; i <= last; ++i)
@@ -117,12 +116,12 @@ namespace Bloch
                     layer.Sampling == Sampling.Linear && layer.Local(time.Value) > data.Time(last);
                 var points = new Point[last - start + (interpolate ? 2 : 1)];
                 for (int i = start; i <= last; ++i) points[i - start] = Project(data.At(i) * layer.Scale);
-                if (interpolate) points[points.Length - 1] = Project(layer.Value(time.Value) * layer.Scale);
+                if (interpolate) points[points.Length - 1] = Project(frame.Value(layer, time.Value) * layer.Scale);
                 art.Path(points, color, 2.65 * layer.Width, layer.Stroke == Stroke.Dashed);
             }
         }
 
-        void Marker(Layer layer, double time, bool projection)
+        void Marker(Layer layer, double time, bool projection, ReferenceFrame frame)
         {
             if (layer.Run != null && layer.Run.Members.Length > 1 && layer.Members != SpinStyle.Mean)
             {
@@ -131,17 +130,17 @@ namespace Bloch
                 int index = run.Mean.Index(t);
                 for (int j = 0; j < run.Members.Length; j++)
                 {
-                    var end = Project(run.Spin(j, index, t) * layer.Scale);
+                    var end = Project(frame.At(run.Spin(j, index, t), t) * layer.Scale);
                     string shade = colors.Ramp(run.Position(j, layer.Gradient));
                     if (layer.Members == SpinStyle.Vectors) Arrow(end, shade, 1.15, 10);
                     else art.Circle(end, 3.5, shade);
                 }
             }
             string color = colors.Colors[layer.Color];
-            var v = layer.Value(time) * layer.Scale;
+            var v = frame.Value(layer, time) * layer.Scale;
             var p = Project(v);
             if (layer.PinFinal && layer.Run != null)
-                art.Circle(Project(layer.Data.At(layer.Data.Count - 1) * layer.Scale), 7, null, color, 1.8);
+                art.Circle(Project(frame.Value(layer, layer.End) * layer.Scale), 7, null, color, 1.8);
             if (projection)
             {
                 var xy = Project(new V(v.X, v.Y, 0));
@@ -183,8 +182,8 @@ namespace Bloch
             foreach (var l in f.Layers.Where(l => l.Visible && l.Trail != Trail.None))
             {
                 int start, last;
-                Bounds(l, f.Time, out start, out last);
-                lens.Trace(l, start, last, f.Time);
+                Bounds(l, l.Path(f.Frame), f.Time, out start, out last);
+                lens.Trace(l, f.Frame, start, last, f.Time);
             }
             lens.Markers(f, transparent);
             return art;
