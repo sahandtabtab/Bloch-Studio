@@ -1,0 +1,182 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using V = System.Windows.Media.Media3D.Vector3D;
+
+namespace Bloch
+{
+    static class Numbers
+    {
+        public static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
+        public static string Exact(double x) { return x.ToString("R", Invariant); }
+        public static string Short(double x) { return x.ToString("G5", Invariant); }
+        public static double Clamp(double n, double lo, double hi) { return Math.Max(lo, Math.Min(hi, n)); }
+
+        public static double Read(string text, string field)
+        {
+            double value;
+            if (!double.TryParse(text, NumberStyles.Float, Invariant, out value) ||
+                double.IsNaN(value) || double.IsInfinity(value))
+                throw new InvalidDataException(field + " needs a finite number. Use a decimal point.");
+            return value;
+        }
+
+        public static double Range(double x, double lo, double hi, string field)
+        {
+            if (!(x >= lo && x <= hi))
+                throw new InvalidDataException(field + " must be between " + Short(lo) + " and " + Short(hi) + ".");
+            return x;
+        }
+    }
+
+    enum Sampling { Hold, Linear }
+    enum Stroke { Solid, Dashed, Points }
+    enum Trail { History, Entire, Recent, None }
+    enum Channel { Z, X, Y, Length, Separation, Angle }
+
+    // Each track owns one time grid. Edits and undo entries can share these immutable samples.
+    sealed class Track
+    {
+        public const int Limit = 250000;
+        readonly double[] times;
+        readonly V[] samples;
+        public int Count { get { return times.Length; } }
+        public double Start { get { return times[0]; } }
+        public double End { get { return times[Count - 1]; } }
+        public double Peak { get; private set; }
+        public V At(int index) { return samples[index]; }
+        public double Time(int index) { return times[index]; }
+
+        public Track(IEnumerable<double> t, IEnumerable<V> v)
+        {
+            times = t.ToArray();
+            samples = v.ToArray();
+            if (Count < 1 || Count > Limit || Count != samples.Length)
+                throw new InvalidDataException("Expected 1 to " + Limit + " timestamped XYZ samples.");
+            for (int i = 0; i < Count; i++)
+            {
+                Numbers.Range(times[i], -1e15, 1e15, "Time");
+                if (i > 0 && times[i] <= times[i - 1])
+                    throw new InvalidDataException("Time must increase strictly at sample " + (i + 1) + ".");
+                Peak = Math.Max(Peak, Numbers.Range(samples[i].Length, 0, 1e12, "Vector length"));
+            }
+        }
+
+        public int Index(double t)
+        {
+            int i = Array.BinarySearch(times, t);
+            return i >= 0 ? i : Math.Max(0, ~i - 1);
+        }
+
+        public V Sample(double t, Sampling mode)
+        {
+            int i = Index(t);
+            if (mode == Sampling.Hold || i + 1 == Count || t <= times[i]) return samples[i];
+            double fraction = (t - times[i]) / (times[i + 1] - times[i]);
+            return samples[i] + (samples[i + 1] - samples[i]) * fraction;
+        }
+    }
+
+    sealed class Layer
+    {
+        public string Name;
+        public Track Data;
+        public double Offset;
+        public int Color;
+        public Sampling Sampling = Sampling.Hold;
+        public Stroke Stroke = Stroke.Solid;
+        public Trail Trail = Trail.History;
+        public bool Visible = true, Arrow = true, Tip = true;
+        public double Width = 1, Scale = 1;
+        public double Start { get { return Data.Start + Offset; } }
+        public double End { get { return Data.End + Offset; } }
+        public Layer Copy() { return (Layer)MemberwiseClone(); }
+
+        // Offsets affect the timeline only. Snap round-trip errors at exact sample boundaries.
+        public double Local(double t)
+        {
+            if (t <= Start) return Data.Start;
+            if (t >= End) return Data.End;
+            double local = t - Offset;
+            int i = Data.Index(local);
+            if (i + 1 < Data.Count && Data.Time(i + 1) + Offset == t) return Data.Time(i + 1);
+            return local;
+        }
+        public V Value(double t) { return Data.Sample(Local(t), Sampling); }
+
+        public void Validate()
+        {
+            if (string.IsNullOrWhiteSpace(Name) || Name.Length > 100 || Name.Any(char.IsControl))
+                throw new InvalidDataException("Choose a name of 1 to 100 characters.");
+            Numbers.Range(Color, 0, 5, "Color");
+            Numbers.Range(Width, .25, 4, "Stroke width");
+            Numbers.Range(Scale, 1e-12, 1e6, "Display scale");
+            Numbers.Range(Offset, -1e15, 1e15, "Time offset");
+            for (int i = 1; i < Data.Count; ++i)
+                if (Data.Time(i) + Offset <= Data.Time(i - 1) + Offset)
+                    throw new InvalidDataException("This offset loses sample precision. Try a smaller offset.");
+        }
+    }
+
+    struct Camera
+    {
+        public double Yaw, Pitch, Zoom;
+        public Camera(double yaw, double pitch, double zoom) { Yaw = yaw; Pitch = pitch; Zoom = zoom; }
+        public static Camera Home { get { return new Camera(.61, .40, 1); } }
+    }
+
+    sealed class Figure
+    {
+        public const int MaxLayers = 16;
+        public List<Layer> Layers = new List<Layer>();
+        public int Selected;
+        public Layer Active { get { return Layers[Selected]; } }
+        public Camera View = Camera.Home;
+        public bool Axes = true, Labels = true, Equator = true, Grid, Projection, Dark;
+        public bool Demo;
+        public double Time;
+        public double Start { get { return Layers.Min(x => x.Start); } }
+        public double End { get { return Layers.Max(x => x.End); } }
+        public double Duration { get { return End - Start; } }
+        public Channel Channel = Channel.Z;
+        public double Speed = 1;
+        public bool Loop = true;
+        public void Seek(double t) { Time = Numbers.Clamp(t, Start, End); }
+
+        public Figure Copy()
+        {
+            var copy = (Figure)MemberwiseClone();
+            copy.Layers = Layers.Select(x => x.Copy()).ToList();
+            return copy;
+        }
+
+        public void Validate()
+        {
+            if (Layers.Count < 1 || Layers.Count > MaxLayers || Selected < 0 || Selected >= Layers.Count)
+                throw new InvalidDataException("A figure needs 1 to " + MaxLayers + " trajectories and a valid selection.");
+            foreach (var layer in Layers) layer.Validate();
+            Numbers.Range(View.Zoom, .05, 8, "Zoom");
+            Numbers.Range(View.Pitch, -Math.PI / 2, Math.PI / 2, "Elevation");
+            Numbers.Range(View.Yaw, -1e6, 1e6, "Azimuth");
+            Numbers.Range(Time, Start, End, "Playhead");
+            Numbers.Range(Speed, .001, 10000, "Speed");
+        }
+
+        public static double Measure(Channel c, V a, V b)
+        {
+            switch (c)
+            {
+                case Channel.X: return a.X;
+                case Channel.Y: return a.Y;
+                case Channel.Z: return a.Z;
+                case Channel.Length: return a.Length;
+                case Channel.Separation: return (a - b).Length;
+                default:
+                    if (a.Length == 0 || b.Length == 0) return double.NaN;
+                    return V.AngleBetween(a, b);
+            }
+        }
+    }
+}

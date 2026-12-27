@@ -1,0 +1,115 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text;
+using System.Xml;
+using System.Xml.Linq;
+using V = System.Windows.Media.Media3D.Vector3D;
+
+namespace Bloch
+{
+    static class Project
+    {
+        static XAttribute Attr(string name, object value)
+        {
+            return new XAttribute(name, value is double ? Numbers.Exact((double)value) : value);
+        }
+
+        public static void Save(Figure f, Stream output)
+        {
+            f.Validate();
+            var root = new XElement("bloch", Attr("version", 1), Attr("time", f.Time), Attr("selected", f.Selected),
+                Attr("speed", f.Speed), Attr("loop", f.Loop), Attr("channel", f.Channel),
+                Attr("dark", f.Dark), Attr("axes", f.Axes), Attr("labels", f.Labels), Attr("equator", f.Equator),
+                Attr("grid", f.Grid), Attr("projection", f.Projection),
+                Attr("yaw", f.View.Yaw), Attr("pitch", f.View.Pitch), Attr("zoom", f.View.Zoom));
+            foreach (var l in f.Layers)
+            {
+                var csv = new StringBuilder();
+                for (int i = 0; i < l.Data.Count; i++)
+                {
+                    V v = l.Data.At(i);
+                    csv.Append(Numbers.Exact(l.Data.Time(i))).Append(',').Append(Numbers.Exact(v.X)).Append(',')
+                       .Append(Numbers.Exact(v.Y)).Append(',').Append(Numbers.Exact(v.Z)).Append('\n');
+                }
+                root.Add(new XElement("layer", Attr("name", l.Name), Attr("color", l.Color), Attr("offset", l.Offset),
+                    Attr("sampling", l.Sampling), Attr("stroke", l.Stroke), Attr("trail", l.Trail), Attr("width", l.Width),
+                    Attr("visible", l.Visible), Attr("arrow", l.Arrow), Attr("tip", l.Tip), Attr("scale", l.Scale),
+                    new XElement("samples", csv.ToString())));
+            }
+            using (var writer = XmlWriter.Create(output, new XmlWriterSettings { Indent = true, NewLineChars = "\n" }))
+                root.Save(writer);
+        }
+
+        static string Get(XElement e, string key)
+        {
+            var attr = e.Attribute(key);
+            if (attr == null) throw new InvalidDataException("Missing " + key + " in project.");
+            return attr.Value;
+        }
+        static double Number(XElement e, string key) { return Numbers.Read(Get(e, key), key); }
+        static bool Bool(XElement e, string key) { return bool.Parse(Get(e, key)); }
+        static int Integer(XElement e, string key) { return int.Parse(Get(e, key), Numbers.Invariant); }
+        static T Choice<T>(XElement e, string key) where T : struct
+        {
+            string value = Get(e, key);
+            if (!Enum.IsDefined(typeof(T), value)) throw new InvalidDataException("Unknown " + key + ".");
+            return (T)Enum.Parse(typeof(T), value);
+        }
+
+        public static Figure Load(Stream input)
+        {
+            XElement root;
+            var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null };
+            using (var reader = XmlReader.Create(input, settings)) root = XDocument.Load(reader).Root;
+            if (root.Name != "bloch" || Get(root, "version") != "1")
+                throw new InvalidDataException("Expected a version 1 Bloch Studio project.");
+
+            var f = new Figure {
+                Time = Number(root, "time"), Selected = Integer(root, "selected"), Speed = Number(root, "speed"),
+                Loop = Bool(root, "loop"), Channel = Choice<Channel>(root, "channel"), Dark = Bool(root, "dark"),
+                Axes = Bool(root, "axes"), Labels = Bool(root, "labels"), Equator = Bool(root, "equator"),
+                Grid = Bool(root, "grid"), Projection = Bool(root, "projection"),
+                View = new Camera(Number(root, "yaw"), Number(root, "pitch"), Number(root, "zoom"))
+            };
+            foreach (var node in root.Elements())
+            {
+                var samples = node.Element("samples");
+                if (node.Name != "layer" || samples == null || f.Layers.Count >= Figure.MaxLayers)
+                    throw new InvalidDataException("Unexpected project content or too many layers.");
+                var data = new CsvTable(new StringReader(samples.Value));
+                if (data.First.Length != 4) throw new InvalidDataException("Expected time and XYZ samples.");
+                f.Layers.Add(new Layer {
+                    Name = Get(node, "name"), Color = Integer(node, "color"), Offset = Number(node, "offset"),
+                    Sampling = Choice<Sampling>(node, "sampling"), Stroke = Choice<Stroke>(node, "stroke"),
+                    Trail = Choice<Trail>(node, "trail"), Width = Number(node, "width"), Visible = Bool(node, "visible"),
+                    Arrow = Bool(node, "arrow"), Tip = Bool(node, "tip"), Scale = Number(node, "scale"),
+                    Data = data.Map(false, new[] { 0, 1, 2, 3 }, 0)
+                });
+            }
+            f.Validate();
+            return f;
+        }
+
+        public static void WriteFile(string path, Action<Stream> write)
+        {
+            // A failed encoder must leave the existing file intact.
+            string tmp = Path.Combine(Path.GetDirectoryName(path), Path.GetRandomFileName());
+            bool created = false;
+            try
+            {
+                using (var stream = new FileStream(tmp, FileMode.CreateNew, FileAccess.Write))
+                {
+                    created = true;
+                    write(stream);
+                }
+                if (File.Exists(path)) File.Replace(tmp, path, null);
+                else File.Move(tmp, path);
+            }
+            finally
+            {
+                if (created && File.Exists(tmp)) File.Delete(tmp);
+            }
+        }
+    }
+}

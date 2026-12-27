@@ -1,0 +1,108 @@
+using System;
+using System.Globalization;
+using System.IO;
+using System.Text;
+using System.Threading;
+using V = System.Windows.Media.Media3D.Vector3D;
+
+namespace Bloch
+{
+    static partial class Tests
+    {
+        static int checks;
+        static void Check(bool pass, string name)
+        {
+            if (!pass) throw new Exception("Failed: " + name);
+            checks++;
+        }
+        static void Near(double result, double expected, string name)
+        {
+            Check(Math.Abs(result - expected) < 1e-10, name);
+        }
+        static void Invalid(Action action)
+        {
+            try { action(); }
+            catch (InvalidDataException) { checks++; return; }
+            throw new Exception("Invalid input was accepted.");
+        }
+        static Track Read(string csv, double duration = 5)
+        {
+            var table = new CsvTable(new StringReader(csv));
+            return table.Map(table.Header, table.Columns, duration);
+        }
+
+        static Figure Example()
+        {
+            var f = new Figure { Time = 1.5, Grid = true };
+            f.Layers.Add(new Layer { Name = "Theory & <α>", Sampling = Sampling.Linear,
+                Data = Read("t,mx,my,mz\n0,0,0,1\n1,0,0,0\n3,0,0,-0.5") });
+            f.Layers.Add(new Layer { Name = "Trial", Color = 1, Offset = -.5, Stroke = Stroke.Points,
+                Data = Read("0,0,1\n.5,0,0\n1,0,0", 4) });
+            return f;
+        }
+
+        static void ModelChecks()
+        {
+            var t = Read("# test\n\"Mx\",ignored,Mz,Time,My\n.25,\"text, more\",0,-1,0\n.5,,0,2,0");
+            Near(t.Start, -1, "reordered time");
+            Near(t.Sample(.5, Sampling.Linear).X, .375, "linear");
+            Near(t.Sample(.5, Sampling.Hold).X, .25, "hold");
+            Near(t.Sample(2, Sampling.Hold).X, .5, "endpoint");
+            Near(Read("0,0,0").Peak, 0, "zero static");
+            Invalid(() => Read("0,0,0,1\n0,0,0,2"));
+            Invalid(() => Read("2,0,0,1\n1,0,0,2"));
+            Invalid(() => Read("NaN,0,1"));
+            Invalid(() => Read("0,0,1\n1,2,3,4"));
+            Invalid(() => Read("1,0,0\n0,0,1", 0));
+            Invalid(() => Read("1,0,0\n1e999,0,1"));
+            var a = new V(1, 0, 0);
+            Check(double.IsNaN(Figure.Measure(Channel.Angle, new V(), a)), "undefined angle");
+            Near(Figure.Measure(Channel.Angle, -a, a), 180, "antipodal angle");
+            Near(Figure.Measure(Channel.Separation, -a, a), 2, "separation");
+            var f = Example();
+            Near(f.Duration, 4, "union");
+            Near(f.Layers[1].Value(f.Time).X, .5, "offset");
+            var copy = f.Copy();
+            copy.Active.Width = 3;
+            Near(f.Active.Width, 1, "independent style");
+            using (var stream = new MemoryStream())
+            {
+                Project.Save(f, stream);
+                stream.Position = 0;
+                var saved = Project.Load(stream);
+                Check(saved.Grid && saved.Active.Name == f.Active.Name && saved.Layers.Count == 2, "round trip");
+                Near(saved.Active.Value(saved.Time).Z, -.125, "irregular time");
+                Near(saved.Layers[1].Offset, -.5, "offset retained");
+                var damaged = Encoding.UTF8.GetString(stream.ToArray()).Replace("version=\"1\"", "version=\"4\"");
+                Invalid(() => Project.Load(new MemoryStream(Encoding.UTF8.GetBytes(damaged))));
+            }
+        }
+
+        static partial void GraphicsChecks();
+        static partial void EditorChecks();
+
+        [STAThread]
+        public static int Main(string[] args)
+        {
+            try
+            {
+                Thread.CurrentThread.CurrentCulture = CultureInfo.GetCultureInfo("de-DE");
+                ModelChecks();
+                if (args.Length > 0 && !string.IsNullOrEmpty(args[0]))
+                {
+                    var t = Read(File.ReadAllText(args[0]), 15);
+                    Check(t.Count == 1800 && t.End == 15, "external reference timing");
+                    double error = 0;
+                    for (int i = 0; i < t.Count; i++) error = Math.Max(error, Math.Abs(t.At(i).Length - .5));
+                    Console.WriteLine("Reference: {0} samples, peak magnitude error {1:G4}", t.Count, error);
+                    Check(error < .0001, "external reference length");
+                }
+                GraphicsChecks();
+                EditorChecks();
+                Console.WriteLine("Passed {0} checks.", checks);
+                return 0;
+            }
+            catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
+        }
+    }
+}

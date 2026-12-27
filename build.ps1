@@ -1,0 +1,63 @@
+param(
+    [switch]$Test,
+    [string]$CheckCsv
+)
+
+$ErrorActionPreference = 'Stop'
+$root = (Resolve-Path -LiteralPath $PSScriptRoot).ProviderPath
+$parent = Get-Item -LiteralPath $root -Force
+while ($parent) {
+    if ($parent.LinkType -or $parent.Target) { throw "Build through a link is disabled: $parent" }
+    $parent = $parent.Parent
+}
+
+function New-BuildDirectory([string]$Name) {
+    $path = Join-Path $root $Name
+    if (!(Test-Path -LiteralPath $path)) {
+        [void][IO.Directory]::CreateDirectory($path)
+    }
+    $item = Get-Item -LiteralPath $path -Force
+    if (!$item.PSIsContainer -or $item.LinkType -or $item.Target -or $item.FullName -ne $path) {
+        throw "Unexpected output path: $path"
+    }
+    foreach ($entry in Get-ChildItem -LiteralPath $path -Force) {
+        if ($entry.LinkType -or $entry.Target) { throw "Unexpected link: $entry" }
+    }
+    return $path
+}
+
+$oldTmp, $oldTemp = $env:TMP, $env:TEMP
+Push-Location -LiteralPath $root
+try {
+    $out = New-BuildDirectory 'out'
+    $env:TMP = $env:TEMP = New-BuildDirectory 'out\tmp'
+    $framework = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
+    $compiler = Join-Path $framework 'csc.exe'
+    $flags = @('/nologo', '/noconfig', '/optimize+', '/warnaserror+', '/codepage:65001',
+               '/r:System.dll', '/r:System.Core.dll', '/r:System.Xml.dll', '/r:System.Xml.Linq.dll')
+    foreach ($name in 'WindowsBase','PresentationCore','PresentationFramework','System.Xaml') {
+        $library = Join-Path $framework "WPF\$name.dll"
+        if (!(Test-Path -LiteralPath $library)) { $library = Join-Path $framework "$name.dll" }
+        $flags += "/r:$library"
+    }
+    $sources = @(Get-ChildItem -LiteralPath src -Filter '*.cs' -File | ForEach-Object { $_.FullName })
+    foreach ($xaml in Get-ChildItem -LiteralPath src -Filter '*.xaml' -File) {
+        $flags += "/resource:$($xaml.FullName),$($xaml.Name)"
+    }
+    if ($Test) {
+        $tests = @(Get-ChildItem -LiteralPath tests -Filter '*.cs' -File | ForEach-Object { $_.FullName })
+        & $compiler @flags /target:exe /main:Bloch.Tests /out:out\Checks.exe @sources @tests
+        if ($LASTEXITCODE) { throw 'Test compilation failed' }
+        & "$out\Checks.exe" $CheckCsv
+        if ($LASTEXITCODE) { throw 'Checks failed' }
+    }
+    if (Test-Path -LiteralPath 'src\App.cs') {
+        & $compiler @flags /target:winexe /out:out\BlochStudio.exe @sources
+        if ($LASTEXITCODE) { throw 'Build failed. Close any running copy in out and try again.' }
+        Write-Host "Built $out\BlochStudio.exe"
+    }
+}
+finally {
+    Pop-Location
+    $env:TMP, $env:TEMP = $oldTmp, $oldTemp
+}
