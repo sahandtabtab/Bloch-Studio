@@ -26,6 +26,26 @@ namespace Bloch
                     plots.IsChecked = true;
                     plots.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
                     Check(fields.Children.OfType<TextBlock>().Any(t => t.Text.StartsWith("88 × 139")), "dimensions follow selection");
+                    var rows = fields.Children.OfType<DockPanel>().ToArray();
+                    var format = (Button)rows[0].Children[1];
+                    var runtime = (TextBox)rows[3].Children[1];
+                    var rate = (TextBox)rows[4].Children[1];
+                    Check(rows[3].Visibility == Visibility.Collapsed, "duration hidden on stills");
+                    foreach (int index in new[] { 3, 4, 5 })
+                    {
+                        format.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                        var menu = format.ContextMenu;
+                        Check(menu != null && menu.IsOpen, "open export formats");
+                        menu.IsOpen = false;
+                        ((MenuItem)menu.Items[index]).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                        content.UpdateLayout();
+                        Check(runtime.IsVisible && runtime.Text == "0.5" && rate.IsEnabled, "movie starts with preview duration");
+                    }
+                    runtime.Text = "1.25";
+                    rate.Text = "7";
+                    Check(fields.Children.OfType<TextBlock>().Any(t => t.Text.Contains("9 frames") && t.Text.Contains("7.2 fps")),
+                        "export reports effective fps");
+                    Check(fields.Children.OfType<CheckBox>().Last().IsChecked == true, "interpolate by default");
                     content.UpdateLayout();
                 }
                 Project.WriteFile(Path.GetFullPath("out/" + capture + ".png"), s =>
@@ -103,6 +123,7 @@ namespace Bloch
             Check(editor.Scene.Active.Sampling == Sampling.Linear && duration.Text == "0.5", "use CSV timing with XYZ interpolation");
             DialogCheck(owner, "Export figure", "export", false);
             editor.ExportFigure();
+            Near(editor.Scene.PlaybackSeconds, .5, "export duration independent of preview");
             editor.Edit(f => { f.Dark = true; f.Orbit(); });
             string path = Path.GetFullPath("out/motion.gif");
             editor.RenderAnimation(new Animation(editor.Scene, 240, new FramePlan(MovieFormat.Gif, .5, 10), false, true), path);

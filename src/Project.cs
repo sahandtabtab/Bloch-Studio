@@ -121,16 +121,21 @@ namespace Bloch
 
         public static void WriteFile(string path, Action<Stream> write)
         {
-            // A failed encoder must leave the existing file intact.
-            string tmp = Path.Combine(Path.GetDirectoryName(path), Path.GetRandomFileName());
+            WritePath(path, "", tmp => {
+                using (var stream = new FileStream(tmp, FileMode.Truncate, FileAccess.Write)) write(stream);
+            });
+        }
+
+        public static void WritePath(string path, string extension, Action<string> write)
+        {
+            // Media Foundation needs a filename with an extension. Commit only after
+            // encoding and closing the temporary file, even when replacing a movie.
+            string tmp = Path.Combine(Path.GetDirectoryName(path), Path.GetRandomFileName() + extension);
             bool created = false;
             try
             {
-                using (var stream = new FileStream(tmp, FileMode.CreateNew, FileAccess.Write))
-                {
-                    created = true;
-                    write(stream);
-                }
+                using (new FileStream(tmp, FileMode.CreateNew, FileAccess.Write)) created = true;
+                write(tmp);
                 if (File.Exists(path)) File.Replace(tmp, path, null);
                 else File.Move(tmp, path);
             }

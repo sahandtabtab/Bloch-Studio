@@ -38,6 +38,7 @@ namespace Bloch
         }
 
         public int PixelHeight(int pixels) { return (int)Math.Round(pixels * Height / Width); }
+        public Brush Paper { get { return Palette.Brush(new Palette(scene.Dark).Paper); } }
 
         public void Draw(DrawingContext dc)
         {
@@ -142,16 +143,18 @@ namespace Bloch
             encoder.Save(output);
         }
 
-        public static BitmapSource Render(ExportPage art, int pixels)
+        public static BitmapSource Render(ExportPage art, int pixels, int height = 0)
         {
             var drawing = new DrawingVisual();
             using (var dc = drawing.RenderOpen())
             {
+                // Pad fractional/odd last rows for an opaque, even-sized video frame.
+                if (height > 0) dc.DrawRectangle(art.Paper, null, new Rect(0, 0, pixels, height));
                 dc.PushTransform(new ScaleTransform(pixels / art.Width, pixels / art.Width));
                 art.Draw(dc);
                 dc.Pop();
             }
-            return Raster(drawing, pixels, art.PixelHeight(pixels));
+            return Raster(drawing, pixels, height > 0 ? height : art.PixelHeight(pixels));
         }
 
         public static void WriteBitmap(Visual source, int width, int height, Stream output)

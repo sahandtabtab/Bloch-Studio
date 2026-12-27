@@ -12,7 +12,7 @@ namespace Bloch
     {
         readonly Figure scene;
         readonly double start, span;
-        readonly int pixels;
+        readonly int pixels, videoHeight;
         readonly bool transparent, includePlots;
         readonly FramePlan plan;
         public int Count { get { return plan.Count; } }
@@ -27,6 +27,13 @@ namespace Bloch
             this.transparent = transparent && plan.Format == MovieFormat.PngSequence;
             this.includePlots = includePlots;
             Numbers.Range(pixels, 64, plan.Format == MovieFormat.Gif ? 1600 : 4096, "Animation width");
+            if (plan.Format == MovieFormat.Mp4)
+            {
+                if (pixels % 2 != 0) throw new InvalidDataException("Enter an even pixel width for MP4.");
+                double height = ExportPage.PageHeight(includePlots ? scene.Plots.Count : 0);
+                videoHeight = FramePlan.VideoHeight(pixels * height / Projection.Size);
+                if (videoHeight > 4096) throw new InvalidDataException("Reduce the width or hide panels to keep MP4 height within 4096 pixels.");
+            }
             start = source.Start;
             span = source.Duration;
             // Only the render copy is resampled. Keep point-only measurements discrete.
@@ -43,8 +50,32 @@ namespace Bloch
             return scene;
         }
 
+        public void WriteFile(string path, Action<int> progress)
+        {
+            if (plan.Format != MovieFormat.Mp4)
+            {
+                Project.WriteFile(path, output => Write(output, progress));
+                return;
+            }
+            Project.WritePath(path, ".mp4", tmp => {
+                var page = new ExportPage(scene, false, includePlots);
+                using (var writer = new VideoWriter(tmp, pixels, videoHeight, plan))
+                {
+                    for (int i = 0; i < Count; i++)
+                    {
+                        Sample(i);
+                        long startTime = plan.Ticks(i);
+                        writer.Frame(Export.Render(page, pixels, videoHeight), startTime, plan.Ticks(i + 1) - startTime);
+                        progress(i + 1);
+                    }
+                    writer.Finish();
+                }
+            });
+        }
+
         public void Write(Stream output, Action<int> progress)
         {
+            if (plan.Format == MovieFormat.Mp4) throw new InvalidOperationException("MP4 requires a file path.");
             var page = new ExportPage(scene, transparent, includePlots);
             if (plan.Format == MovieFormat.Gif)
             {

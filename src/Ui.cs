@@ -114,6 +114,8 @@ namespace Bloch
         public static void Options(Button target, string[] names, int selected, Action<int> choose)
         {
             var menu = Menu(target);
+            target.ContextMenu = menu;
+            menu.Closed += delegate { if (target.ContextMenu == menu) target.ContextMenu = null; };
             for (int i = 0; i < names.Length; i++)
             {
                 int index = i;

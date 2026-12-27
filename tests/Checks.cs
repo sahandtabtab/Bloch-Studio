@@ -182,6 +182,12 @@ namespace Bloch
             try
             {
                 Thread.CurrentThread.CurrentCulture = CultureInfo.GetCultureInfo("de-DE");
+                if (args.Length == 1 && args[0] == "--video")
+                {
+                    VideoChecks();
+                    Console.WriteLine("Passed {0} video checks.", checks);
+                    return 0;
+                }
                 if (args.Length == 1 && args[0] == "--live")
                 {
                     LiveBenchmark();

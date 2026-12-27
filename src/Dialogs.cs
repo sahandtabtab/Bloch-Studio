@@ -199,16 +199,17 @@ namespace Bloch
             var form = new Form(window, Root, "Export figure", "Choose file…");
             form.Note("Stills use the current view. Animations follow the camera keys over the full data range.");
             var formats = new[] { "SVG · editable text", "PDF · vector outlines", "PNG · raster image",
-                "GIF · animation", "ZIP · PNG sequence" };
+                "GIF · animation", "ZIP · PNG sequence", "MP4 · H.264 video" };
+            var movies = new[] { MovieFormat.Gif, MovieFormat.PngSequence, MovieFormat.Mp4 };
             int format = 0;
             var mm = new TextBox { Text = "88" };
-            var pixels = new TextBox { Text = "2048", IsEnabled = false };
-            var fps = new TextBox { Text = "25", IsEnabled = false };
-            var seconds = new TextBox { Text = Numbers.Exact(snapshot.PlaybackSeconds), IsEnabled = false };
+            var pixels = new TextBox();
+            var fps = new TextBox { IsEnabled = snapshot.Duration > 0 };
+            var seconds = new TextBox { Text = Numbers.Exact(snapshot.PlaybackSeconds), IsEnabled = snapshot.Duration > 0 };
             var interpolate = new CheckBox { Content = "Interpolate XYZ between samples", IsChecked = true,
                 Visibility = Visibility.Collapsed, Margin = new Thickness(0, 2, 0, 6),
                 ToolTip = "Smooth moving vectors and paths. Clear to use each layer’s sampling setting." };
-            Func<FramePlan> timing = () => new FramePlan(format == 3 ? MovieFormat.Gif : MovieFormat.PngSequence,
+            Func<FramePlan> timing = () => new FramePlan(movies[format - 3],
                 Numbers.Read(seconds.Text, "Duration"), Numbers.Read(fps.Text, "Frames per second"));
             var info = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 14 };
             var dimensions = new TextBlock { FontSize = 15, Margin = new Thickness(0, 4, 0, 4) };
@@ -224,6 +225,7 @@ namespace Bloch
                     Numbers.Invariant, out w) && w > 0 && w <= 6000)
                 {
                     double h = w * ExportPage.PageHeight(rows) / Projection.Size;
+                    if (format == 5) h = FramePlan.VideoHeight(h);
                     dimensions.Text = Numbers.Short(w) + " × " + Numbers.Short(raster ? Math.Round(h) : h) + (raster ? " px" : " mm");
                 }
                 if (format < 3) { info.Text = ""; return; }
@@ -237,18 +239,21 @@ namespace Bloch
                 }
                 catch (InvalidDataException ex) { info.Text = ex.Message; }
             };
-            form.Choice("Format", formats, 0, i => {
+            Action<int> selectFormat = i => {
                 format = i;
-                mm.IsEnabled = i < 2;
-                pixels.IsEnabled = i >= 2;
-                pixels.Text = i == 3 ? "640" : i == 4 ? "1080" : "2048";
-                seconds.IsEnabled = fps.IsEnabled = i >= 3 && snapshot.Duration > 0;
+                ((DockPanel)mm.Parent).Visibility = i < 2 ? Visibility.Visible : Visibility.Collapsed;
+                ((DockPanel)pixels.Parent).Visibility = i >= 2 ? Visibility.Visible : Visibility.Collapsed;
+                ((DockPanel)seconds.Parent).Visibility = ((DockPanel)fps.Parent).Visibility =
+                    i >= 3 ? Visibility.Visible : Visibility.Collapsed;
+                pixels.Text = i == 3 ? "640" : i >= 4 ? "1080" : "2048";
                 interpolate.Visibility = i >= 3 ? Visibility.Visible : Visibility.Collapsed;
-                fps.Text = i == 4 ? "30" : "25";
-                transparent.IsEnabled = i != 3;
-                if (i == 3) transparent.IsChecked = false;
+                fps.Text = i >= 4 ? "30" : "25";
+                transparent.IsEnabled = i != 3 && i != 5;
+                if (!transparent.IsEnabled) transparent.IsChecked = false;
+                transparent.Visibility = transparent.IsEnabled ? Visibility.Visible : Visibility.Collapsed;
                 describe();
-            });
+            };
+            form.Choice("Format", formats, 0, selectFormat);
             form.Row("Width (mm)", mm);
             form.Row("Width (px)", pixels);
             form.Row("Duration (s)", seconds);
@@ -265,7 +270,7 @@ namespace Bloch
             form.Add(interpolate);
             form.Add(dimensions);
             form.Add(info);
-            describe();
+            selectFormat(0);
             double size = 0;
             Animation animation = null;
             if (!form.Accept(() => {
@@ -282,7 +287,7 @@ namespace Bloch
                 }
                 else size = Numbers.Range(Numbers.Read(mm.Text, "Width"), 5, 2000, "Width");
             })) return;
-            var ext = new[] { "svg", "pdf", "png", "gif", "zip" }[format];
+            var ext = new[] { "svg", "pdf", "png", "gif", "zip", "mp4" }[format];
             var save = new SaveFileDialog { Filter = ext.ToUpperInvariant() + " figure|*." + ext, DefaultExt = "." + ext,
                 FileName = "Figure." + ext, OverwritePrompt = true };
             if (save.ShowDialog(window) != true) return;
@@ -325,13 +330,13 @@ namespace Bloch
             var worker = new Thread(() => {
                 try
                 {
-                    Project.WriteFile(path, stream => animation.Write(stream, frame => {
+                    animation.WriteFile(path, frame => {
                         cancellation.Token.ThrowIfCancellationRequested();
                         dialog.Dispatcher.BeginInvoke(new Action(() => {
                             bar.Value = frame;
                             label.Text = "Frame " + frame + " of " + animation.Count;
                         }));
-                    }));
+                    });
                 }
                 catch (OperationCanceledException) { }
                 catch (Exception ex) { failure = ex; }

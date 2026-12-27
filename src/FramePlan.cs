@@ -39,6 +39,8 @@ namespace Bloch
         }
 
         public long Ticks(int i) { return Boundary(i) * ticksPerUnit; }
+        public static int VideoHeight(double height) { return 2 * (int)Math.Ceiling(height / 2); }
+
         public double Fraction(int i)
         {
             return Format == MovieFormat.Gif ? Boundary(i) / (double)units : (double)i / Count;
