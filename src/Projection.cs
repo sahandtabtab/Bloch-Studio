@@ -14,10 +14,10 @@ namespace Bloch
         readonly double radius;
         readonly Palette colors;
         readonly Artwork art;
-        readonly List<Point> labels;
+        readonly List<Point> labels = new List<Point>();
         static readonly V X = new V(1, 0, 0), Y = new V(0, 1, 0), Z = new V(0, 0, 1);
 
-        public Projection(Camera camera, Palette colors, Artwork art, List<Point> axisLabels = null)
+        public Projection(Camera camera, Palette colors, Artwork art)
         {
             right = new V(-Math.Sin(camera.Yaw), Math.Cos(camera.Yaw), 0);
             down = new V(Math.Sin(camera.Pitch) * Math.Cos(camera.Yaw),
@@ -25,7 +25,6 @@ namespace Bloch
             radius = 242 * camera.Zoom;
             this.art = art;
             this.colors = colors;
-            labels = axisLabels ?? new List<Point>();
         }
 
         public Point Project(V v)

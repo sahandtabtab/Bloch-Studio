@@ -22,12 +22,12 @@ If you have the source checkout, [build it locally](#build-and-check) to create 
 
 ## Live angles
 
-In **Data**, select a visible trajectory. Under **Figure**, check **(θ, φ)** to show two colored arcs and a degree readout that follows the vector tip. Select another trajectory to move the annotation to it.
+In **Data**, select a visible trajectory. Under **Figure**, check **(θ, φ)** to show each angle in degrees on its matching arc. The numbers stay upright as you orbit. When an arc is too short to fit its number, the value sits just beside its midpoint. Select another trajectory to move the annotation to it.
 
 - **θ** (amber) measures the angle from +Z, from 0° to 180°.
 - **φ** (teal) measures the azimuth in the XY plane from +X toward +Y, from 0° up to 360°.
 
-At either pole, φ is undefined. At zero magnitude, both angles are undefined. A dash marks each undefined value. Orbiting, zooming and changing the display scale leave the measurements unchanged.
+At either pole, φ is undefined. At zero magnitude, both angles are undefined. The sphere omits undefined angles. Orbiting, zooming and changing the display scale leave the measurements unchanged.
 
 The overlay is off by default. Projects remember your choice. When enabled, both angles appear in still and animated exports. Each frame uses the vector at that timestamp, including any XYZ interpolation. [View the overlay in dark mode](docs/angles.png).
 

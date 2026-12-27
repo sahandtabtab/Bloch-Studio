@@ -181,7 +181,6 @@ namespace Bloch
             Find<CheckBox>("GridLines").IsChecked = Scene.Grid;
             Find<CheckBox>("Projection").IsChecked = Scene.Projection;
             Find<CheckBox>("Angles").IsChecked = Scene.Angles;
-            ReserveAngleSpace();
             Find<CheckBox>("Arrow").IsChecked = l.Arrow;
             Find<CheckBox>("Tip").IsChecked = l.Tip;
             Find<Border>("DemoNote").Visibility = Scene.Demo ? Visibility.Visible : Visibility.Collapsed;

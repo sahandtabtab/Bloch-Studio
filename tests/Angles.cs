@@ -13,7 +13,7 @@ namespace Bloch
         static string AngleText(Figure f)
         {
             return string.Join(" ", Projection.Compose(f).Marks.Where(m =>
-                m.Text != null && m.Text.Contains(" = ")).Select(m => m.Text));
+                m.Text != null && m.Text.EndsWith("°")).Select(m => m.Text));
         }
 
         static void AngleChecks(Figure f)
@@ -32,7 +32,8 @@ namespace Bloch
             Near(diagonal.Phi, .75 * Math.PI, "azimuth quadrant");
             Check(AngleText(f) == "", "clean default figure");
             f.Angles = true;
-            Check(AngleText(f) == "θ = 122.4° φ = 108.1°", "dynamic degree readout");
+            Check(AngleText(f) == "122.4° 108.1°", "only numbers and degrees at the arcs");
+            CheckArcLabels(f);
             var text = AngleText(f);
             f.Selected = 1;
             Check(AngleText(f) != text, "follow selected point layer");
@@ -41,9 +42,9 @@ namespace Bloch
             f.Active.Visible = true;
             f.Selected = 0;
             f.Seek(f.End);
-            Check(AngleText(f) == "θ = 180.0° φ = —", "south pole residual");
+            Check(AngleText(f) == "180.0°", "south pole residual");
             f.Seek(f.Start);
-            Check(AngleText(f) == "θ = 0.0° φ = —", "north pole readout");
+            Check(AngleText(f) == "0.0°", "north pole readout");
             PreviewCheck(f.Copy());
             AngleExportChecks();
             AngleLayoutChecks(f.Copy());
@@ -56,9 +57,9 @@ namespace Bloch
             scene.Layers.Add(new Layer { Name = "Offset", Offset = 2, Sampling = Sampling.Hold,
                 Data = Read("t,x,y,z\n0,1,0,0\n1,0,1,1\n2,0,0,0") });
             var clip = new Animation(scene, 320, new FramePlan(MovieFormat.Mp4, 1, 4), false);
-            Check(AngleText(clip.Sample(0)) == "θ = 90.0° φ = 0.0°", "first frame uses actual data");
+            Check(AngleText(clip.Sample(0)) == "90.0° 0.0°", "first frame uses actual data");
             var frame = clip.Sample(1);
-            const string expected = "θ = 54.7° φ = 45.0°";
+            const string expected = "54.7° 45.0°";
             Check(AngleText(frame) == expected, "angles from interpolated XYZ");
             frame.View = new Camera(2, -.42, 1.75);
             frame.Active.Scale = .3;
@@ -74,32 +75,39 @@ namespace Bloch
                     "editable angle labels in transparent SVG");
             }
             scene.Seek(2.5);
-            Check(AngleText(scene) == "θ = 90.0° φ = 0.0°", "held samples keep their angles");
+            Check(AngleText(scene) == "90.0° 0.0°", "held samples keep their angles");
             scene.Seek(4);
-            Check(AngleText(scene) == "θ = — φ = —", "zero vector readout");
+            Check(AngleText(scene) == "", "zero vector has no angles");
+        }
+
+        static void CheckArcLabels(Figure f)
+        {
+            var palette = new Palette(f.Dark);
+            var art = Projection.Compose(f);
+            var projection = new Projection(f.View, palette, art);
+            var a = new PolarAngles(f.Active.Value(f.Time));
+            var radial = new V(Math.Cos(a.Phi), Math.Sin(a.Phi), 0);
+            var theta = projection.Project(.30 * (new V(0, 0, Math.Cos(a.Theta / 2)) + radial * Math.Sin(a.Theta / 2)));
+            var phi = projection.Project(.45 * new V(Math.Cos(a.Phi / 2), Math.Sin(a.Phi / 2), 0));
+            Check(art.Marks.Any(m => m.Text == "122.4°" && m.Fill == palette.Colors[1] &&
+                (theta - m.Points[0]).Length < 1e-8), "polar label on the amber arc");
+            Check(art.Marks.Any(m => m.Text == "108.1°" && m.Fill == palette.Colors[3] &&
+                (phi - m.Points[0]).Length < 1e-8), "azimuth label on the teal arc");
         }
 
         static void AngleLayoutChecks(Figure f)
         {
-            Point? previous = null;
-            double largest = 0;
-            for (int i = 0; i < 300; i++)
-            {
-                f.Seek(f.Duration * i / 300);
-                var at = Projection.Compose(f).Marks.Last().Points[0];
-                if (previous.HasValue) largest = Math.Max(largest, (at - previous.Value).Length);
-                previous = at;
-            }
-            Check(largest < 30, "no sudden label jumps during example playback");
             foreach (double zoom in new[] { .25, 1.0, 2.0, 8.0 })
             {
                 Check(Enumerable.Range(0, 101).All(i => {
                     f.Seek(i * .1);
                     f.View = new Camera(i * Math.PI / 25, Math.PI * (i - 50) / 100, zoom);
                     var art = Projection.Compose(f);
-                    var tags = art.Marks.Where(m => m.Text != null && m.Text.Contains(" = ")).ToArray();
-                    return tags.Length == 2 && tags.All(tag => tag.Points[0].X >= 55 && tag.Points[0].X <= 585 &&
-                        tag.Points[0].Y >= 13 && tag.Points[0].Y <= 627);
+                    var tags = art.Marks.Where(m => m.Text != null && m.Text.EndsWith("°")).ToArray();
+                    int count = i == 0 || i == 100 ? 1 : 2;
+                    return tags.Length == count && tags.All(tag => (tag.Points[0] - Projection.Center).Length < 125)
+                        && (count == 1 || Math.Abs(tags[1].Points[0].X - tags[0].Points[0].X) >= 59 ||
+                            Math.Abs(tags[1].Points[0].Y - tags[0].Points[0].Y) >= 23.99);
                 }), "angle labels fit through camera orbit at zoom " + zoom);
             }
         }

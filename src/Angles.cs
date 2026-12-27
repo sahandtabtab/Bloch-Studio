@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Windows;
 using V = System.Windows.Media.Media3D.Vector3D;
 
@@ -33,118 +34,113 @@ namespace Bloch
 
     sealed partial class Projection
     {
-        // Draw the same transient geometry on top of cached preview trails and in every export.
+        // An indicator and its number share the same projected angular bisector.
+        sealed class AngleArc
+        {
+            readonly Vector u, v;
+            readonly double angle, halfWidth;
+            readonly string color, text;
+            public Point Label;
+
+            public AngleArc(Projection lens, V start, V toward, double angle, double size, string color)
+            {
+                this.angle = angle;
+                this.color = color;
+                text = PolarAngles.Degrees(angle);
+                halfWidth = text.Length * 5 + 2;
+                u = lens.Project(start * (size / lens.radius)) - Center;
+                v = lens.Project(toward * (size / lens.radius)) - Center;
+                Label = At(.5);
+                // If the whole arc fits under the number, tuck it just above or
+                // below the midpoint. Ease back onto the arc as it grows.
+                var a = At(0) - Label;
+                var b = At(1) - Label;
+                double extent = Math.Max(Math.Max(Math.Abs(a.X), Math.Abs(b.X)) / halfWidth,
+                                         Math.Max(Math.Abs(a.Y), Math.Abs(b.Y)) / 10);
+                Label.Y += (start == Z ? -14 : 14) * Numbers.Clamp(2 - extent, 0, 1);
+            }
+
+            Point At(double fraction)
+            {
+                double t = angle * fraction;
+                return Center + u * Math.Cos(t) + v * Math.Sin(t);
+            }
+
+            public void Draw(Artwork art)
+            {
+                if (angle < 1e-8) return;
+                int segments = (int)Math.Ceiling(angle * 24);
+                // Leave a small gap for the digits even on a transparent background.
+                var points = new List<Point>(segments + 1);
+                for (int i = 0; i <= segments; ++i)
+                {
+                    var p = At((double)i / segments);
+                    if (Math.Abs(p.X - Label.X) > halfWidth || Math.Abs(p.Y - Label.Y) > 10)
+                        points.Add(p);
+                    else if (points.Count > 0)
+                    {
+                        art.Path(points, color, 2.2);
+                        points.Clear();
+                    }
+                }
+                art.Path(points, color, 2.2);
+                if (points.Count > 0) art.Circle(points[points.Count - 1], 3, color);
+            }
+
+            public void Number(Artwork art, string halo)
+            {
+                art.Text(Label, text, 20, color, halo: halo);
+            }
+        }
+
         internal void Markers(Figure f, bool transparent)
         {
-            bool annotate = f.Angles && f.Active.Visible;
-            V value = annotate ? f.Active.Value(f.Time) : new V();
-            var angles = new PolarAngles(value);
-            if (annotate && !double.IsNaN(angles.Phi)) AngleArcs(angles, value, f.Active.Scale, f.Projection);
-            foreach (var layer in f.Layers)
-                if (layer.Visible) Marker(layer, f.Time, f.Projection);
-            if (annotate) AngleLabel(angles, Project(value * f.Active.Scale), f.Active, transparent);
-        }
-
-        void AngleArcs(PolarAngles angles, V value, double scale, bool projection)
-        {
-            var radial = new V(Math.Cos(angles.Phi), Math.Sin(angles.Phi), 0);
-            double length = value.Length * scale;
-            // Bound the radii in screen space for both mixed states and zoomed views.
-            double polar = Math.Min(76, Math.Min(.30, .65 * length) * radius);
-            double azimuth = Math.Min(112, .45 * radius);
-            if (azimuth < 4) return;
-            double projected = length * Math.Sin(angles.Theta) * radius;
-            var foot = Project(radial * (azimuth / radius));
-            if (!projection || projected < azimuth)
+            AngleArc polar = null, azimuth = null;
+            if (f.Angles && f.Active.Visible)
             {
-                var from = projection ? Project(radial * (projected / radius)) : Center;
-                art.Line(from, foot, colors.Muted, 1.2, true);
-            }
-            Arc(X, Y, angles.Phi, azimuth, colors.Colors[3]);
-            Arc(Z, radial, angles.Theta, polar, colors.Colors[1]);
-        }
-
-        void Arc(V start, V toward, double angle, double size, string color)
-        {
-            if (size < 2 || angle * size < .5) return;
-            var u = Project(start * (size / radius)) - Center;
-            var v = Project(toward * (size / radius)) - Center;
-            int segments = (int)Math.Ceiling(angle * 24);
-            var points = new Point[segments + 1];
-            for (int i = 0; i <= segments; ++i)
-            {
-                double t = angle * i / segments;
-                points[i] = Center + u * Math.Cos(t) + v * Math.Sin(t);
-            }
-            art.Path(points, color, 2.2);
-            art.Circle(points[segments], 3, color);
-        }
-
-        const double HalfWidth = 55, HalfHeight = 28;
-
-        static Point NearestEdge(Point at, Point p)
-        {
-            return new Point(Numbers.Clamp(p.X, at.X - HalfWidth, at.X + HalfWidth),
-                             Numbers.Clamp(p.Y, at.Y - HalfHeight, at.Y + HalfHeight));
-        }
-
-        static Point InsideFrame(Point p)
-        {
-            return new Point(Numbers.Clamp(p.X, 64, Size - 64), Numbers.Clamp(p.Y, 42, Size - 42));
-        }
-
-        Point LabelPosition(Point tip)
-        {
-            // Move continuously with the arrow, slightly ahead of its projected
-            // bearing. A discrete choice of quadrants makes text jump during play.
-            var radial = tip - Center;
-            if (radial.Length < 1e-8) radial = new Vector(0, -1);
-            radial.Normalize();
-            var tangent = new Vector(-radial.Y, radial.X);
-            var at = InsideFrame(tip + radial * 102 + new Vector(144 * tangent.X, 115 * tangent.Y));
-
-            // Slide around nearby axis and state labels. Ease the offset out over
-            // one label width so the text doesn't snap back after passing an axis.
-            foreach (var label in labels)
-            {
-                var normal = label - Center;
-                double distance = normal.Length;
-                normal.Normalize();
-                if (distance > Size / 2 - 100) normal = -normal;
-                double along = Vector.Multiply(normal, at - label);
-                double side = Math.Abs(Vector.CrossProduct(normal, at - label));
-                double gap = Math.Abs(normal.X) * HalfWidth + Math.Abs(normal.Y) * HalfHeight + 20;
-                double width = Math.Abs(normal.Y) * HalfWidth + Math.Abs(normal.X) * HalfHeight + 20;
-                if (along < gap && side < width + HalfWidth)
+                V value = f.Active.Value(f.Time);
+                var angles = new PolarAngles(value);
+                if (!double.IsNaN(angles.Theta))
                 {
-                    double weight = Numbers.Clamp((width + HalfWidth - side) / HalfWidth, 0, 1)
-                        * Numbers.Clamp((along + gap + 75) / 75, 0, 1);
-                    at = InsideFrame(at + normal * (weight * (gap - along)));
+                    bool atPole = double.IsNaN(angles.Phi);
+                    // Either pole has no preferred meridian. Use the view's horizontal
+                    // direction for the polar arc, and omit the undefined azimuth.
+                    var radial = atPole ? right : new V(Math.Cos(angles.Phi), Math.Sin(angles.Phi), 0);
+                    double length = value.Length * f.Active.Scale;
+                    double size = Math.Min(76, Math.Min(.30, .65 * length) * radius);
+                    polar = new AngleArc(this, Z, radial, angles.Theta, size, colors.Colors[1]);
+                    if (!atPole)
+                    {
+                        double width = Math.Min(112, .45 * radius);
+                        double projected = length * Math.Sin(angles.Theta) * radius;
+                        if (!f.Projection || projected < width)
+                        {
+                            Point from = f.Projection ? Project(radial * (projected / radius)) : Center;
+                            art.Line(from, Project(radial * (width / radius)), colors.Muted, 1.2, true);
+                        }
+                        azimuth = new AngleArc(this, X, Y, angles.Phi, width, colors.Colors[3]);
+                        SeparateLabels(polar, azimuth);
+                        azimuth.Draw(art);
+                    }
+                    polar.Draw(art);
                 }
             }
-            if ((NearestEdge(at, tip) - tip).Length < 12)
-                at = InsideFrame(tip - radial * 110 + tangent * 80);
-            return at;
+            foreach (var layer in f.Layers)
+                if (layer.Visible) Marker(layer, f.Time, f.Projection);
+            string halo = transparent ? null : colors.Shell;
+            if (polar != null) polar.Number(art, halo);
+            if (azimuth != null) azimuth.Number(art, halo);
         }
 
-        void AngleLabel(PolarAngles angles, Point tip, Layer layer, bool transparent)
+        static void SeparateLabels(AngleArc polar, AngleArc azimuth)
         {
-            // When zoom crops the tip, point to its direction at the viewport edge.
-            var r = tip - Center;
-            double extent = Math.Max(Math.Abs(r.X), Math.Abs(r.Y));
-            if (extent > Size / 2) tip = Center + r * ((Size / 2) / extent);
-            Point at = LabelPosition(tip);
-            var leader = at - tip;
-            double ratio = Math.Max(Math.Abs(leader.X) / HalfWidth, Math.Abs(leader.Y) / HalfHeight);
-            if (ratio > 1)
-            {
-                var edge = at - leader / ratio;
-                leader.Normalize();
-                art.Line(tip + leader * 7, edge, colors.Colors[layer.Color], 1.1);
-            }
-            string halo = transparent ? null : (at - Center).Length < radius ? colors.Shell : colors.Paper;
-            art.Text(at - new Vector(0, 12), "θ = " + PolarAngles.Degrees(angles.Theta), 21, colors.Colors[1], halo: halo);
-            art.Text(at + new Vector(0, 12), "φ = " + PolarAngles.Degrees(angles.Phi), 21, colors.Colors[3], halo: halo);
+            // At edge-on views two different arcs can project onto the same pixels.
+            var d = azimuth.Label - polar.Label;
+            if (Math.Abs(d.X) >= 59 || Math.Abs(d.Y) >= 24) return;
+            double shift = (24 - Math.Abs(d.Y)) / 2;
+            var delta = new Vector(0, d.Y < 0 ? -shift : shift);
+            polar.Label -= delta;
+            azimuth.Label += delta;
         }
     }
 }

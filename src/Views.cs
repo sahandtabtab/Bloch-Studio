@@ -105,7 +105,6 @@ namespace Bloch
         readonly Dictionary<Layer, Dictionary<int, DrawingGroup>> paths =
             new Dictionary<Layer, Dictionary<int, DrawingGroup>>();
         readonly Dictionary<string, FormattedText> labels = new Dictionary<string, FormattedText>();
-        readonly List<Point> axisPositions = new List<Point>();
         Camera view;
         DrawingGroup background;
 
@@ -124,7 +123,7 @@ namespace Bloch
                 view = scene.View;
                 paths.Clear();
                 var frame = new Artwork(Projection.Size, Projection.Size);
-                new Projection(view, colors, frame, axisPositions).Background(scene, false);
+                new Projection(view, colors, frame).Background(scene, false);
                 background = frame.Drawing(cache, labels);
                 if (paper != null)
                     using (var layer = paper.RenderOpen()) layer.DrawDrawing(background);
@@ -168,7 +167,7 @@ namespace Bloch
                     Part(l, start, last, scene.Time).Draw(dc, cache);
             }
             var live = new Artwork(Projection.Size, Projection.Size);
-            var lens = new Projection(view, colors, live, axisPositions);
+            var lens = new Projection(view, colors, live);
             lens.Markers(scene, false);
             live.Draw(dc, cache);
         }

@@ -275,19 +275,12 @@ namespace Bloch
             Ui.ButtonText(Button("Play"), "Play");
         }
 
-        void ReserveAngleSpace()
-        {
-            // The moving label can use all four corners, including the camera toolbar area.
-            sphere.Margin = new Thickness(0, Scene.Angles && !presentation ? 44 : 0, 0, 0);
-        }
-
         void Present()
         {
             presentation = !presentation;
             foreach (string id in new[] { "Left", "Right", "TopBar", "Timeline", "Legend", "ViewBar" })
                 Find<FrameworkElement>(id).Visibility = presentation ? Visibility.Collapsed : Visibility.Visible;
             sphere.ToolTip = presentation ? null : "Drag to orbit · Scroll to zoom · Double-click to reset";
-            ReserveAngleSpace();
             if (!presentation) Frame();
             Root.Focus();
         }
