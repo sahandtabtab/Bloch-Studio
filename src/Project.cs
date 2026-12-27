@@ -121,12 +121,19 @@ namespace Bloch
 
         public static void WriteFile(string path, Action<Stream> write)
         {
-            WritePath(path, "", tmp => {
-                using (var stream = new FileStream(tmp, FileMode.Truncate, FileAccess.Write)) write(stream);
-            });
+            WriteTemporary(path, "", write);
         }
 
         public static void WritePath(string path, string extension, Action<string> write)
+        {
+            WriteTemporary(path, extension, stream => {
+                string temporaryPath = stream.Name;
+                stream.Close();
+                write(temporaryPath);
+            });
+        }
+
+        static void WriteTemporary(string path, string extension, Action<FileStream> write)
         {
             // Media Foundation needs a filename with an extension. Commit only after
             // encoding and closing the temporary file, even when replacing a movie.
@@ -134,14 +141,34 @@ namespace Bloch
             bool created = false;
             try
             {
-                using (new FileStream(tmp, FileMode.CreateNew, FileAccess.Write)) created = true;
-                write(tmp);
-                if (File.Exists(path)) File.Replace(tmp, path, null);
+                using (var stream = new FileStream(tmp, FileMode.CreateNew, FileAccess.Write))
+                {
+                    created = true;
+                    write(stream);
+                }
+                if (File.Exists(path)) Replace(tmp, path);
                 else File.Move(tmp, path);
             }
             finally
             {
                 if (created && File.Exists(tmp)) File.Delete(tmp);
+            }
+        }
+
+        static void Replace(string tmp, string path)
+        {
+            // Indexing and sync services can briefly lock a file during an overwrite.
+            // Retry only a sharing violation, lock violation or failed replace (1175).
+            for (int delay = 25; ; delay *= 2)
+            {
+                try { File.Replace(tmp, path, null); return; }
+                catch (IOException ex)
+                {
+                    int code = ex.HResult & 0xffff;
+                    if (delay > 200 || (code != 32 && code != 33 && code != 1175) ||
+                        !File.Exists(tmp) || !File.Exists(path)) throw;
+                    System.Threading.Thread.Sleep(delay);
+                }
             }
         }
     }
