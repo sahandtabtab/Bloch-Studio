@@ -137,7 +137,7 @@ namespace Bloch
                 Near(saved.Active.Value(saved.Time).Z, -.125, "irregular time");
                 Near(saved.Layers[1].Offset, -.5, "offset retained");
                 Near(saved.CameraAt(1.5).Pitch, .2, "camera keys retained");
-                var damaged = Encoding.UTF8.GetString(stream.ToArray()).Replace("version=\"1\"", "version=\"4\"");
+                var damaged = Encoding.UTF8.GetString(stream.ToArray()).Replace("version=\"1\"", "version=\"5\"");
                 Invalid(() => Project.Load(new MemoryStream(Encoding.UTF8.GetBytes(damaged))));
             }
         }
@@ -216,6 +216,7 @@ namespace Bloch
                 }
                 ModelChecks();
                 SimulationChecks();
+                PulseChecks();
                 ReferenceFrameChecks();
                 if (args.Length > 0 && !string.IsNullOrEmpty(args[0]))
                 {

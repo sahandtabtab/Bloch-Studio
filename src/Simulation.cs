@@ -7,13 +7,13 @@ using V = System.Windows.Media.Media3D.Vector3D;
 
 namespace Bloch
 {
-    enum Sweep { Single, Rabi, Detuning, Grid, Custom }
-    enum SpinStyle { Vectors, Tips, Mean }
+    enum Sweep { Single, Rabi, Detuning, Grid, Custom, Paired }
+    enum SpinStyle { Vectors, Tips, Mean, Fan }
     enum Gradient { Offset, Amplitude }
 
     // X and Y share an RF calibration. Detuning is always an additive angular frequency.
     // A member stores (RF gain, additional offset in rad/s, weight).
-    sealed class Sequence
+    sealed partial class Sequence
     {
         public Track Input;
         public V Initial = new V(0, 0, 1);
@@ -58,7 +58,10 @@ namespace Bloch
 
         public V Calibrate(V u)
         {
-            if (Normalized) u = new V(u.X * XY, u.Y * XY, u.Z * (Linked ? XY : Z));
+            if (Normalized) u = Physical(u);
+            if ((Muted & 1) != 0) u.X = 0;
+            if ((Muted & 2) != 0) u.Y = 0;
+            if ((Muted & 4) != 0) u.Z = 0;
             u.Z += Detuning;
             return u;
         }
@@ -68,9 +71,8 @@ namespace Bloch
             if (Normalized == normalized) return;
             if (normalized && XY == 0) XY = 1;
             if (normalized && Z == 0) Z = 1;
-            double a = normalized ? 1 / XY : XY;
-            double b = Linked ? a : normalized ? 1 / Z : Z;
-            Input = Transform(Input, v => new V(v.X * a, v.Y * a, v.Z * b));
+            if (normalized && Y == 0) Y = 1;
+            Input = Transform(Input, normalized ? (Func<V,V>)Relative : Physical);
             Normalized = normalized;
             FitRange();
         }
@@ -115,6 +117,7 @@ namespace Bloch
             Numbers.Range(MaxOffset, MinOffset, 1e12, "Maximum offset");
             if ((Sweep != Sweep.Detuning && MinGain == MaxGain) || (Sweep != Sweep.Rabi && MinOffset == MaxOffset))
                 throw new InvalidDataException("The sweep endpoints must be different.");
+            if (Sweep == Sweep.Paired) return PairedMembers();
             int nx = Sweep == Sweep.Detuning ? 1 : Count, ny = Sweep == Sweep.Rabi ? 1 : Count;
             var members = new V[nx * ny];
             for (int y = 0; y < ny; ++y)
@@ -131,6 +134,11 @@ namespace Bloch
         public void Validate()
         {
             if (Input == null || Input.Count < 2) throw new InvalidDataException("Supply at least two control times.");
+            Numbers.Range(Probe, -1, 3, "Probe");
+            if (Probe >= 0 && Sweep != Sweep.Single) throw new InvalidDataException("Probes require a single field.");
+            Numbers.Range(Hidden, 0, 7, "Hidden channels");
+            Numbers.Range(Muted, 0, 7, "Muted channels");
+            Numbers.Range(Y, 0, 1e12, "Y calibration");
             Numbers.Range(Initial.Length, 0, 1e6, "Initial magnitude");
             Numbers.Range(XY, 0, 1e12, "RF calibration");
             Numbers.Range(Z, 0, 1e12, "Z calibration");
@@ -141,7 +149,7 @@ namespace Bloch
 
     // Immutable once published to a figure. The path grid resolves the Hamiltonian,
     // independently of preview cadence, camera movement and encoder frame rate.
-    sealed class SpinRun
+    sealed partial class SpinRun
     {
         public readonly Sequence Sequence;
         public readonly V[] Members;
@@ -161,7 +169,11 @@ namespace Bloch
                 (offsetRange == 0 ? .5 : (m.Y - minOffset) / offsetRange);
         }
 
-        static V Field(V b, V m) { return new V(m.X * b.X, m.X * b.Y, b.Z + m.Y); }
+        V Field(V b, V m)
+        {
+            double z = Sequence.GlobalGain ? (b.Z - Sequence.Detuning) * m.X + Sequence.Detuning : b.Z;
+            return new V(m.X * b.X, m.X * b.Y, z + m.Y);
+        }
 
         // H / hbar = -b dot sigma / 2, so dM/dt = M cross b.
         public static V Rotate(V v, V b, double dt)
@@ -179,17 +191,21 @@ namespace Bloch
             return Rotate(v, Field(field, Members[member]), Sequence.PositiveHamiltonian ? -dt : dt);
         }
 
-        public SpinRun(Sequence input, SpinRun prior = null, bool preview = false, CancellationToken token = default(CancellationToken))
+        public SpinRun(Sequence input, SpinRun prior = null, bool preview = false, CancellationToken token = default(CancellationToken), int inspect = -1)
         {
             Sequence = input.Copy();
             Sequence.Validate();
             Members = Sequence.Members();
             Preview = preview;
+            Inspected = inspect < Members.Length ? inspect : -1;
             if (preview && Members.Length > 29)
             {
                 var all = Members;
-                Members = Enumerable.Range(0, 29).Select(i => all[i * (all.Length - 1) / 28]).ToArray();
-                if (!Members.Any(m => m.Z > 0)) Members[0] = all.First(m => m.Z > 0);
+                var ids = Enumerable.Range(0, 29).Select(i => i * (all.Length - 1) / 28).ToList();
+                if (Inspected >= 0 && !ids.Contains(Inspected)) ids.Add(Inspected);
+                if (!ids.Any(i => all[i].Z > 0)) ids.Add(Array.FindIndex(all, m => m.Z > 0));
+                Inspected = ids.IndexOf(Inspected);
+                Members = ids.Select(i => all[i]).ToArray();
             }
             total = Members.Sum(m => m.Z);
             minGain = Members.Min(m => m.X);
@@ -201,6 +217,7 @@ namespace Bloch
             var steps = new List<V>();
             var left = new List<V>();
             int limit = Math.Min(Track.Limit, 1600000 / Members.Length);
+            double min = Members.Min(m => m.X);
             double gain = Members.Max(m => m.X);
             double detune = Members.Max(m => Math.Abs(m.Y));
             for (int i = 1; i < control.Count; ++i)
@@ -210,10 +227,13 @@ namespace Bloch
                 V b = Sequence.Mode == Sampling.Linear ? Sequence.Calibrate(control.At(i)) : a;
                 double start = control.Time(i - 1), end = control.Time(i), dt = end - start;
                 V bound = new V(gain, 0, 0);
-                double rate = Math.Max(Field(a, bound).Length, Field(b, bound).Length) + detune;
+                var low = new V(min, 0, 0);
+                double rate = Math.Max(Math.Max(Field(a, bound).Length, Field(b, bound).Length),
+                    Math.Max(Field(a, low).Length, Field(b, low).Length)) + detune;
+                Peak = Math.Max(Peak, rate);
                 // Midpoint rotations for ramps. Bound the angle per step as well
                 // as the integrated change in field over one subinterval.
-                double count = Math.Max(rate * dt / .05, Math.Sqrt(Field(b - a, bound).Length * dt / .001));
+                double count = Math.Max(rate * dt / .05, Math.Sqrt((Field(b, bound) - Field(a, bound)).Length * dt / .001));
                 count = Math.Max(count, 200 * dt / Sequence.Duration);
                 if (!(count <= limit - times.Count))
                     throw new InvalidDataException("This run needs too many spin samples. Reduce the field, duration, samples or ensemble size.");
@@ -228,7 +248,9 @@ namespace Bloch
             fields = steps.ToArray();
             starts = left.ToArray();
             if (prior != null && Sequence.PositiveHamiltonian == prior.Sequence.PositiveHamiltonian &&
-                Sequence.Initial == prior.Sequence.Initial && Members.SequenceEqual(prior.Members) &&
+                Sequence.StartVector == prior.Sequence.StartVector &&
+                Sequence.GlobalGain == prior.Sequence.GlobalGain &&
+                (!Sequence.GlobalGain || Sequence.Detuning == prior.Sequence.Detuning) && Members.SequenceEqual(prior.Members) &&
                 times[0] == prior.Mean.Start)
             {
                 while (Reused < fields.Length && Reused < prior.fields.Length &&
@@ -241,7 +263,7 @@ namespace Bloch
                 token.ThrowIfCancellationRequested();
                 var member = Members[j];
                 var path = paths[j] = new V[times.Count];
-                path[0] = Sequence.Initial;
+                path[0] = Sequence.StartVector;
                 if (Reused > 0) Array.Copy(prior.paths[j], path, Reused + 1);
                 for (int i = Reused; i < fields.Length; ++i)
                 {
@@ -256,11 +278,13 @@ namespace Bloch
         public V Spin(int j, int i, double t)
         {
             if (i == fields.Length || t <= Mean.Time(i)) return paths[j][i];
-            double dt = t - Mean.Time(i);
-            V b = fields[i];
-            if (Sequence.Mode == Sampling.Linear)
-                b = starts[i] + (b - starts[i]) * (dt / (Mean.Time(i + 1) - Mean.Time(i)));
-            return Advance(paths[j][i], b, j, dt);
+            return Advance(paths[j][i], IntervalField(i, t), j, t - Mean.Time(i));
+        }
+
+        V IntervalField(int i, double t)
+        {
+            if (Sequence.Mode == Sampling.Hold) return fields[i];
+            return starts[i] + (fields[i] - starts[i]) * ((t - Mean.Time(i)) / (Mean.Time(i + 1) - Mean.Time(i)));
         }
 
         public V Final(int member) { return paths[member][Mean.Count - 1]; }

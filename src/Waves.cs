@@ -24,7 +24,7 @@ namespace Bloch
         readonly V[] values;
 
         public static double Get(V v, int axis) { return axis == 0 ? v.X : axis == 1 ? v.Y : v.Z; }
-        static void Put(ref V v, int axis, double value)
+        public static void Put(ref V v, int axis, double value)
         {
             if (axis == 0) v.X = value;
             else if (axis == 1) v.Y = value;
@@ -97,6 +97,28 @@ namespace Bloch
                 times[i] = s.Input.Start + duration * u;
                 values[i] = uniform ? s.Input.Sample(i == count - 1 ? s.Input.End : s.Input.Start + s.Duration * u, s.Mode)
                     : s.Input.At(i);
+            }
+            if (uniform && s.Mode == Sampling.Hold)
+            {
+                // Average over the overlap with each old interval. The last timestamp
+                // remains a boundary value and contributes no area.
+                var source = s.Input;
+                int j = 0;
+                for (int i = 0; i < count - 1; ++i)
+                {
+                    double a = source.Start + s.Duration * ((double)i / (count-1));
+                    double b = i == count-2 ? source.End : source.Start + s.Duration * ((double)(i+1) / (count-1));
+                    V integral = new V();
+                    for (double t = a; t < b; )
+                    {
+                        while (j+1 < source.Count-1 && source.Time(j+1) <= t) j++;
+                        double end = Math.Min(b, source.Time(j+1));
+                        if (end <= t) throw new System.IO.InvalidDataException("Resampling lost time precision.");
+                        integral += source.At(j) * (end-t);
+                        t = end;
+                    }
+                    values[i] = integral / (b-a);
+                }
             }
             return new Track(times, values);
         }

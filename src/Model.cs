@@ -34,7 +34,7 @@ namespace Bloch
     enum Sampling { Hold, Linear }
     enum Stroke { Solid, Dashed, Points }
     enum Trail { History, Entire, Recent, None }
-    enum Channel { Z, X, Y, Length, Separation, Angle, Theta, Phi, Bx, By, Bz }
+    enum Channel { Z, X, Y, Length, Separation, Angle, Theta, Phi, Bx, By, Bz, XYZ }
 
     static class Channels
     {
@@ -94,10 +94,14 @@ namespace Bloch
         public SpinRun Run;
         public SpinStyle Members;
         public Gradient Gradient;
-        public bool PinFinal;
+        public bool PinFinal, Forecast, FieldArrow, AxisGuide;
+        public SpinRun Pin;
+        public int Inspect = -1;
+        public int Member { get { return Run.Preview ? Run.Inspected : Inspect; } }
         public void SetRun(SpinRun run)
         {
             Run = run;
+            if (!run.Preview && (Inspect >= run.Members.Length || run.Members.Length == 1)) Inspect = -1;
             Data = run.Mean;
             Sampling = Sampling.Linear;
         }
@@ -147,6 +151,7 @@ namespace Bloch
 
         public void Validate()
         {
+            if (Run != null) Numbers.Range(Inspect, -1, Run.Members.Length-1, "Inspected spin");
             if (Run != null && (Data != Run.Mean || Run.Preview || Sampling != Sampling.Linear))
                 throw new InvalidDataException("Finish simulating before using this result.");
             if (string.IsNullOrWhiteSpace(Name) || Name.Length > 100 || Name.Any(char.IsControl))

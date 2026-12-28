@@ -22,13 +22,14 @@ namespace Bloch
             // Older v1 readers expect a multiplier. New readers use the explicit runtime.
             double legacyRate = f.Duration > 0 ? Numbers.Clamp(f.Duration / f.PlaybackSeconds, .001, 10000) : 1;
             bool version3 = f.Frame.Lab || f.Frame.Hz != 1 || f.Layers.Any(l => l.Run != null);
-            var root = new XElement("bloch", Attr("version", version3 ? 3 : 1), Attr("time", f.Time), Attr("selected", f.Selected),
+            bool version4 = f.Layers.Any(l => l.Run != null) || f.Plots.Contains(Channel.XYZ);
+            var root = new XElement("bloch", Attr("version", version4 ? 4 : version3 ? 3 : 1), Attr("time", f.Time), Attr("selected", f.Selected),
                 Attr("speed", legacyRate), Attr("loop", f.Loop), Attr("channel", f.Plots.Count > 0 ? f.Plots[0] : Channel.Z),
                 Attr("plots", string.Join(",", f.Plots)),
                 Attr("dark", f.Dark), Attr("minimal", f.Minimal), Attr("axes", f.Axes), Attr("labels", f.Labels), Attr("equator", f.Equator),
                 Attr("grid", f.Grid), Attr("projection", f.Projection), Attr("angles", f.Angles),
                 Attr("yaw", f.View.Yaw), Attr("pitch", f.View.Pitch), Attr("zoom", f.View.Zoom), Attr("ease", f.Ease));
-            if (version3) root.Add(Attr("labFrame", f.Frame.Lab), Attr("larmorHz", f.Frame.Hz));
+            if (version3 || version4) root.Add(Attr("labFrame", f.Frame.Lab), Attr("larmorHz", f.Frame.Hz));
             if (f.RunSeconds.HasValue) root.Add(Attr("playSeconds", f.RunSeconds.Value));
             foreach (var key in f.Keys)
                 root.Add(new XElement("camera", Attr("time", key.Key), Attr("yaw", key.Value.Yaw),
@@ -61,6 +62,10 @@ namespace Bloch
             var s = l.Run.Sequence;
             var element = new XElement("sequence", Attr("normalized", s.Normalized), Attr("linked", s.Linked),
                 Attr("positiveHamiltonian", s.PositiveHamiltonian),
+                Attr("separateY", s.SeparateY), Attr("y", s.Y), Attr("hertz", s.Hertz),
+                Attr("muted", s.Muted), Attr("hidden", s.Hidden), Attr("globalGain", s.GlobalGain),
+                Attr("probe", s.Probe), Attr("inspect", l.Inspect), Attr("forecast", l.Forecast),
+                Attr("fieldArrow", l.FieldArrow), Attr("axisGuide", l.AxisGuide),
                 Attr("xy", s.XY), Attr("z", s.Z), Attr("offset", s.Detuning), Attr("range", s.Limit), Attr("mode", s.Mode),
                 Attr("mx", s.Initial.X), Attr("my", s.Initial.Y), Attr("mz", s.Initial.Z), Attr("sweep", s.Sweep),
                 Attr("count", s.Count), Attr("gaussian", s.Gaussian), Attr("minGain", s.MinGain), Attr("maxGain", s.MaxGain),
@@ -69,6 +74,8 @@ namespace Bloch
             if (s.Sweep == Sweep.Custom)
                 foreach (var m in s.Custom)
                     element.Add(new XElement("spin", Attr("gain", m.X), Attr("offset", m.Y), Attr("weight", m.Z)));
+            if (l.Pin != null)
+                element.Add(new XElement("reference", SaveControls(new Layer { Run = l.Pin })));
             return element;
         }
 
@@ -80,7 +87,7 @@ namespace Bloch
             return data.Map(false, new[] { 0, 1, 2, 3 }, 0);
         }
 
-        static void ReadControls(XElement e, Layer layer, bool legacy)
+        static void ReadControls(XElement e, Layer layer, bool legacy, bool pinned = false)
         {
             var s = new Sequence {
                 PositiveHamiltonian = legacy || Bool(e, "positiveHamiltonian"),
@@ -91,6 +98,27 @@ namespace Bloch
                 MinGain = Number(e, "minGain"), MaxGain = Number(e, "maxGain"),
                 MinOffset = Number(e, "minOffset"), MaxOffset = Number(e, "maxOffset")
             };
+            if (e.Attribute("separateY") != null)
+            {
+                s.SeparateY = Bool(e,"separateY");
+                s.Y = Number(e,"y");
+                s.Hertz = Bool(e,"hertz");
+                s.Muted = Integer(e,"muted");
+                s.Hidden = Integer(e,"hidden");
+                s.GlobalGain = Bool(e,"globalGain");
+                s.Probe = Integer(e,"probe");
+                layer.Inspect = Integer(e,"inspect");
+                layer.Forecast = Bool(e,"forecast");
+                layer.FieldArrow = Bool(e,"fieldArrow");
+                layer.AxisGuide = Bool(e,"axisGuide");
+            }
+            if (e.Element("reference") != null)
+            {
+                if (pinned) throw new InvalidDataException("A pinned pulse cannot have its own reference.");
+                var reference = new Layer();
+                ReadControls(e.Element("reference").Element("sequence"), reference, legacy, true);
+                layer.Pin = reference.Run;
+            }
             if (s.Sweep == Sweep.Custom)
                 s.Custom = e.Elements("spin").Take(1025).Select(m =>
                     new V(Number(m,"gain"), Number(m,"offset"), Number(m,"weight"))).ToArray();
@@ -122,8 +150,8 @@ namespace Bloch
             var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null };
             using (var reader = XmlReader.Create(input, settings)) root = XDocument.Load(reader).Root;
             string version = Get(root, "version");
-            if (root.Name != "bloch" || (version != "1" && version != "2" && version != "3"))
-                throw new InvalidDataException("Expected a version 1, 2 or 3 Bloch Studio project.");
+            if (root.Name != "bloch" || (version != "1" && version != "2" && version != "3" && version != "4"))
+                throw new InvalidDataException("Expected a version 1, 2, 3 or 4 Bloch Studio project.");
 
             var f = new Figure {
                 Time = Number(root, "time"), Selected = Integer(root, "selected"),
@@ -164,7 +192,7 @@ namespace Bloch
                 else layer.Data = Samples(node.Element("samples"));
                 f.Layers.Add(layer);
             }
-            if (version == "3") f.Frame = new ReferenceFrame(Bool(root, "labFrame"), Number(root, "larmorHz"));
+            if (version == "3" || version == "4") f.Frame = new ReferenceFrame(Bool(root, "labFrame"), Number(root, "larmorHz"));
             else if (version == "2" && f.Layers.Count > 0 && f.Duration > 0 && f.Duration <= .01)
                 f.Frame = new ReferenceFrame(false, 3000);
             if (root.Attribute("playSeconds") != null) f.RunSeconds = Number(root, "playSeconds");
