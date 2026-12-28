@@ -32,6 +32,7 @@ namespace Bloch
             Capture(root, 1400, 880, "minimal");
             Check(editor.Scene.Plots.Count == 0, "minimal default");
             SimulatorLayout();
+            PulseLayouts();
             var angles = (CheckBox)root.FindName("Angles");
             Check(!editor.Scene.Angles && angles.IsChecked == false, "angles are optional");
             angles.IsChecked = true;
@@ -120,6 +121,76 @@ namespace Bloch
             editor.ImportTrack(Read("0,0,0"), "Zero", Sampling.Hold, true);
             Check(!((Button)root.FindName("Play")).IsEnabled, "still disables playback");
             Check(!((TextBox)root.FindName("Duration")).IsEnabled, "still disables duration");
+        }
+
+        static void PulseLayouts()
+        {
+            var editor = new Editor(null,Bloch.Example.Create());
+            var root=editor.Root;
+            Action<string> click=id=>((Button)root.FindName(id)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Action<string> check=id=>{
+                var box=(CheckBox)root.FindName(id);
+                box.IsChecked=box.IsChecked!=true;
+                box.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+            };
+            click("Simulate");
+            editor.Edit(f=>{
+                f.Active.SetRun(new SpinRun(Sequence.Inversion(true)));
+                f.Frame=new ReferenceFrame(true,1e7);
+                f.Seek(.93e-6);
+            });
+            click("Analyze");
+            Capture(root,1400,880,"pulse-analysis");
+            Check(((TextBlock)root.FindName("Unitary")).Text.Contains("i"),"unitary readout");
+            check("FieldArrow");
+            check("AxisGuide");
+            click("PinWave");
+            var baseline=editor.Scene.Active.Run;
+            click("ProbeMode");
+            Check(editor.Scene.Active.Pin==baseline && editor.Scene.Active.Run.Sequence.Probe==0,"independent pulse pin");
+            click("Rotating");
+            check("Snap");
+            Capture(root,1400,880,"probe-analysis");
+            click("Probe2");
+            Near(editor.Scene.Active.Value(editor.Scene.Start).X,1,"isolated X");
+            click("Focus");
+            Capture(root,1250,760,"pulse-focus");
+            Check(editor.Scene.WavePlacement==2,"presentation adds program inset");
+            click("FocusExit");
+            Check(editor.Scene.WavePlacement==0,"focus returns to editor");
+            click("SingleMode");
+            click("Analyze");
+            click("PinWave");
+            click("Advanced");
+            check("LinkY");
+            check("Drive0");
+            check("Show1");
+            var seq=editor.Scene.Active.Run.Sequence;
+            Check(seq.SeparateY && seq.Muted==1 && seq.Hidden==2,"channel calibration and mute independent");
+            Near(editor.Scene.Active.Run.Final(0).Z,1,"muted pulse");
+            Capture(root,980,620,"pulse-compact");
+            click("Advanced");
+            click("Analyze");
+            editor.Edit(f=>{
+                var s=Sequence.Example(3);
+                s.Sweep=Sweep.Grid; s.Count=17;
+                f.Active.SetRun(new SpinRun(s));
+                f.Active.Members=SpinStyle.Fan;
+                f.Active.Inspect=78;
+                f.Active.FieldArrow=f.Active.AxisGuide=false;
+                f.Theme=1;
+                f.Seek(.00032);
+            });
+            Capture(root,1440,1000,"ensemble-analysis");
+            Check(((TextBlock)root.FindName("StateLabel")).Text.Contains("79"),"member shown");
+            check("Inspect");
+            Capture(root,1120,780,"ensemble-mean");
+            Check(((TextBlock)root.FindName("Amplitudes")).Visibility==Visibility.Collapsed,"no ensemble spinor");
+            var layer=editor.Scene.Active;
+            var preview = new SpinRun(layer.Run.Sequence,null,true,default(System.Threading.CancellationToken),78);
+            Check(preview.Inspected>=0 && preview.Members[preview.Inspected]==layer.Run.Members[78],"preview includes selection");
+            editor.Edit(f=>f.Frame=new ReferenceFrame(true,1e8));
+            Capture(root,1120,780,"dense-analysis");
         }
 
         static void SimulatorLayout()

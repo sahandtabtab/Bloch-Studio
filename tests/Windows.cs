@@ -135,6 +135,7 @@ namespace Bloch
             var owner = new Window { Width = 1200, Height = 810, Left = -30000, Top = -30000,
                 ShowInTaskbar = false, ShowActivated = false, WindowStartupLocation = WindowStartupLocation.Manual };
             var editor = new Editor(owner, Bloch.Example.Create());
+            editor.ThrowOnError = true;
             owner.Show();
             var play = (Button)editor.Root.FindName("Play");
             var before = editor.Scene.Time;
@@ -311,6 +312,46 @@ namespace Bloch
             click("Response");
             choose("Plots", 1);
             Check(editor.Scene.Plots.SequenceEqual(Channels.Fields), "quick selection for control plots");
+            click("SwitchPanel");
+            Console.WriteLine("Applying short pulse over a long overlay");
+            double previousHz = editor.Scene.Frame.Hz;
+            choose("Presets",4);
+            PlayFor(450);
+            Check(editor.Scene.Active.Run.Sequence.Duration==50e-6,"fast preset");
+            Check(editor.Scene.Frame.Hz==previousHz,"short preset preserves shared carrier on overlays");
+            click("Rotating");
+            editor.Edit(f=>{
+                var active = f.Active;
+                f.Layers.Clear(); f.Layers.Add(active); f.Selected=0;
+                f.Plots.Clear(); f.Keys.Clear(); f.Seek(f.Start); f.RunSeconds=1.8; f.Loop=false;
+            });
+            Console.WriteLine("Verifying drawing and replay");
+            if (!editor.Playing) click("Play");
+            PlayFor(100);
+            double startDraw=editor.Scene.Time;
+            wave.CaptureMouse();
+            wave.Update(new Point(136,12),false);
+            PlayFor(250);
+            Check(editor.Playing && editor.Scene.Time>startDraw,"clock advances while drawing");
+            wave.Update(new Point(250,21),true);
+            wave.ReleaseMouseCapture();
+            PlayFor(200);
+            Check(editor.Playing,"no pause on release");
+            var lastRun=editor.Scene.Active.Run;
+            PlayFor(1800);
+            Check(!editor.Playing && ((Button)editor.Root.FindName("Replay")).IsEnabled,"completed run available");
+            click("Clear");
+            var changed=editor.Scene.Active.Run;
+            click("Replay");
+            Check(editor.Playing && editor.Scene.Active.Run==lastRun && lastRun!=changed,"replay uses prior pulse");
+            click("Replay");
+            Check(editor.Scene.Active.Run==changed && !editor.Playing,"return to draft");
+            click("Analyze");
+            click("Analyze");
+            DialogCheck(owner,"Samples and transforms","sample-editor",false);
+            click("Samples");
+            DialogCheck(owner,"Pulse guide","pulse-guide",false);
+            click("Guide");
             owner.Hide();
         }
     }

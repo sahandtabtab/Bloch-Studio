@@ -315,7 +315,6 @@
           <DockPanel x:Name="FrequencyRow" Margin="0,6,0,0" TextElement.FontFamily="Cambria"
                      ToolTip="Larmor frequency in Hz · The frames coincide at source time zero. Positive values turn +X toward −Y.">
             <TextBlock Text="ω₀/(2π)" VerticalAlignment="Center" Margin="0,0,6,0"/>
-            <TextBlock Text="Hz" VerticalAlignment="Center" DockPanel.Dock="Right" Margin="5,0,0,0"/>
             <TextBox x:Name="LarmorHz" FontSize="15" Padding="4,4" AutomationProperties.Name="Larmor frequency in Hz"/>
           </DockPanel>
           <TextBlock x:Name="FrameWarning" FontSize="13" Foreground="{DynamicResource Gold}" Margin="0,5,0,0"
@@ -335,6 +334,11 @@
         <RowDefinition Height="Auto"/>
       </Grid.RowDefinitions>
       <Grid x:Name="Viewport" ClipToBounds="True"/>
+      <StackPanel x:Name="FocusActions" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="12" Visibility="Collapsed">
+        <Button x:Name="FocusPlay" Content="Play"/>
+        <Button x:Name="FocusExport" Content="Export"/>
+        <Button x:Name="FocusExit" Content="Exit   Esc"/>
+      </StackPanel>
       <DockPanel x:Name="ViewBar" Margin="10,10,10,0" VerticalAlignment="Top" LastChildFill="False">
         <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
           <Button x:Name="Minus" ToolTip="Zoom out" Padding="6,4"/>
@@ -355,6 +359,7 @@
         <DockPanel>
           <DockPanel DockPanel.Dock="Top" LastChildFill="False" Margin="0,0,0,8">
             <Button x:Name="Play" Style="{StaticResource Primary}" Width="40" Height="34" Padding="7,4" ToolTip="Play or pause  Space"/>
+            <Button x:Name="Replay" Visibility="Collapsed" Content="Replay" FontSize="14" Padding="5,4" Margin="4,0,0,0" ToolTip="Replay the last completed pulse"/>
             <Button x:Name="Prev" Margin="6,0,0,0" Padding="6,5" ToolTip="Previous sample  ←"/>
             <Button x:Name="Next" Padding="6,5" ToolTip="Next sample  →"/>
             <TextBlock x:Name="Time" Margin="9,0,0,0" VerticalAlignment="Center" FontSize="16"
@@ -362,7 +367,7 @@
             <Button DockPanel.Dock="Right" x:Name="Loop" ToolTip="Loop playback" Padding="6,5"/>
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="5,0,10,0"
                         ToolTip="Seconds for one full playback. The data timestamps stay unchanged.">
-              <TextBlock Text="Duration" FontSize="15" VerticalAlignment="Center"/>
+              <TextBlock x:Name="DurationLabel" Text="Duration" FontSize="15" VerticalAlignment="Center"/>
               <TextBox x:Name="Duration" Width="70" FontSize="15" TextAlignment="Center" Padding="3,4" Margin="8,0,5,0"
                        AutomationProperties.Name="Playback duration in seconds"/>
               <TextBlock Text="s" FontSize="15" VerticalAlignment="Center"/>
@@ -372,13 +377,19 @@
           </DockPanel>
           <Grid>
           <DockPanel x:Name="WavePanel" Visibility="Collapsed" LastChildFill="True">
-            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4" LastChildFill="False" TextElement.FontSize="14">
-              <Button x:Name="WaveTool" Style="{StaticResource Field}" Width="112" ToolTip="Choose a tool. Right-drag on a waveform to scrub."/>
-              <CheckBox x:Name="Snap" Content="Snap" Margin="12,0,5,0" ToolTip="Snap values to tenths of the range and times to 1% of the sequence"/>
-              <Button x:Name="Smooth" Content="Smooth" ToolTip="Smooth the selected row once"/>
-              <Button x:Name="Clear" Content="Clear" ToolTip="Set the selected waveform to zero"/>
-              <Button x:Name="Pin" DockPanel.Dock="Right" Content="Pin end" ToolTip="Keep a ring at the final magnetization while editing and playing"/>
-              <TextBlock x:Name="WaveStatus" DockPanel.Dock="Right" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="2,0,5,0" TextTrimming="CharacterEllipsis"/>
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,3" LastChildFill="False" TextElement.FontSize="14">
+              <Button x:Name="WaveTool" Style="{StaticResource Field}" Width="90" Padding="5,4" ToolTip="Choose a tool. Right-drag to scrub."/>
+              <StackPanel x:Name="Pens" Orientation="Horizontal"/>
+              <CheckBox x:Name="Snap" Content="Snap" Margin="9,0,1,0" ToolTip="Round drawn amplitudes to the selected step"/>
+              <Button x:Name="SnapStep" Content="0.25" FontSize="13" Padding="4,3" ToolTip="Set amplitude step"/>
+              <CheckBox x:Name="FieldArrow" Content="Field vector" Margin="9,0,4,0" ToolTip="Show the instantaneous field in the selected frame"/>
+              <CheckBox x:Name="AxisGuide" Content="Rotation axis" Margin="6,0,0,0" ToolTip="Show the field direction through the sphere"/>
+              <Button x:Name="PinWave" DockPanel.Dock="Right" Content="Pin waveform" Padding="5,4" Foreground="{DynamicResource Accent}" ToolTip="Hold the current trajectory and programmed fields for comparison"/>
+            </DockPanel>
+            <DockPanel DockPanel.Dock="Top" Margin="1,0,1,3" TextElement.FontSize="13" TextElement.Foreground="{DynamicResource Muted}">
+              <TextBlock x:Name="WaveUnits"/>
+              <TextBlock x:Name="SampleIndex" DockPanel.Dock="Right"/>
+              <TextBlock x:Name="WaveStatus" Margin="10,0,8,0" TextTrimming="CharacterEllipsis" TextAlignment="Center"/>
             </DockPanel>
             <Grid x:Name="WaveGrid" ClipToBounds="True"/>
           </DockPanel>
@@ -428,61 +439,150 @@
         </StackPanel>
       </ScrollViewer>
       <ScrollViewer x:Name="SimulationPane" Visibility="Collapsed" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-        <StackPanel Margin="17,18,17,12" TextElement.FontSize="15">
-          <TextBlock Text="Simulation" Style="{StaticResource Heading}" Margin="0,0,0,6"/>
-          <Button x:Name="SwitchPanel" Foreground="{DynamicResource Accent}" Margin="0,0,0,4"/>
-          <Button x:Name="Presets" Style="{StaticResource Field}" ToolTip="Start a new waveform on this layer"/>
-          <UniformGrid Columns="2" Margin="0,3,0,8">
-            <Button x:Name="LoadWaves" Content="Import" ToolTip="Import time, bx, by, bz controls from CSV"/>
-            <Button x:Name="SaveWaves" Content="Save CSV" ToolTip="Export controls or computed magnetization"/>
+        <StackPanel Margin="15,15,15,12" TextElement.FontSize="15">
+          <DockPanel>
+            <Button x:Name="Guide" DockPanel.Dock="Right" Content="Guide" Foreground="{DynamicResource Muted}" FontSize="14" Padding="5,3"/>
+            <Button x:Name="Analyze" DockPanel.Dock="Right" Content="Analysis" Foreground="{DynamicResource Accent}" FontSize="14" Padding="5,3"/>
+            <TextBlock Text="Pulse" Style="{StaticResource Heading}" Margin="0"/>
+          </DockPanel>
+          <UniformGrid Columns="3" Margin="0,11,0,5">
+            <Button x:Name="SingleMode" Content="Single spin" FontSize="14" Padding="4,5" ToolTip="Apply the controls to one spin"/>
+            <Button x:Name="ProbeMode" Content="Probes" FontSize="14" Padding="4,5" ToolTip="Evolve three unitary probes"/>
+            <Button x:Name="EnsembleMode" Content="Ensemble" FontSize="14" Padding="4,5" ToolTip="Inspect a distribution of spins"/>
           </UniformGrid>
-          <TextBlock Text="C O N T R O L S" Style="{StaticResource Caption}"/>
-          <Button x:Name="Hamiltonian" Style="{StaticResource Field}" FontFamily="Cambria" Margin="0,0,0,6"
-                  ToolTip="Hamiltonian sign · The minus convention takes +Z toward +Y for a positive X field. Older projects use the plus sign."/>
-          <DockPanel Margin="0,0,0,6">
-            <Button DockPanel.Dock="Right" x:Name="ClockUnit" Width="65" Style="{StaticResource Field}" FontFamily="Cambria" Margin="4,0,0,0"/>
-            <TextBlock Text="Length" VerticalAlignment="Center" Margin="0,0,6,0"/>
-            <TextBox x:Name="Length" ToolTip="Physical sequence duration. Rescales the sample times."/>
-          </DockPanel>
-          <DockPanel Margin="0,0,0,6">
-            <Button DockPanel.Dock="Right" x:Name="Resample" Style="{StaticResource Field}" Width="100" ToolTip="Change the number of control samples"/>
-            <TextBlock Text="Samples" VerticalAlignment="Center"/>
-          </DockPanel>
-          <Button x:Name="ControlMode" Style="{StaticResource Field}" Margin="0,0,0,6" ToolTip="Choose how the field evolves between control samples"/>
-          <Button x:Name="ControlUnits" Style="{StaticResource Field}" ToolTip="Convert existing inputs and preserve the field"/>
-          <StackPanel x:Name="Calibration">
+          <StackPanel x:Name="ProbeChoices" Margin="0,5">
+            <TextBlock Text="Isolate a probe" Foreground="{DynamicResource Muted}" FontSize="14"/>
+            <UniformGrid Columns="4" Margin="0,5,0,0">
+              <Button x:Name="Probe0" Content="All" FontSize="14" Padding="4,5" ToolTip="Show All"/>
+              <Button x:Name="Probe1" Content="+Z" FontSize="14" Padding="4,5" ToolTip="Show +Z"/>
+              <Button x:Name="Probe2" Content="+X" FontSize="14" Padding="4,5" ToolTip="Show +X"/>
+              <Button x:Name="Probe3" Content="+Y" FontSize="14" Padding="4,5" ToolTip="Show +Y"/>
+            </UniformGrid>
+          </StackPanel>
+          <StackPanel x:Name="EnsembleTools" Margin="0,4">
+            <Button x:Name="Ensemble" Style="{StaticResource Field}" ToolTip="Set distributions and calibration errors" Margin="0,5,0,0"/>
+            <DockPanel Margin="0,6,0,2">
+              <TextBox x:Name="MemberIndex" DockPanel.Dock="Right" Width="70" ToolTip="Member number, starting from 1"/>
+              <CheckBox x:Name="Inspect" Content="Inspect member"/>
+            </DockPanel>
+          </StackPanel>
+          <StackPanel x:Name="EditPane">
+            <StackPanel x:Name="InitialPane">
+              <DockPanel Margin="0,6,0,2">
+                <Button x:Name="Pick" Content="Pick on sphere" FontSize="14" Padding="5,3" Foreground="{DynamicResource Accent}" DockPanel.Dock="Right"/>
+                <TextBlock Text="Initial state" VerticalAlignment="Center"/>
+              </DockPanel>
+              <UniformGrid Columns="4" Margin="0,0,0,5">
+                <Button x:Name="State0" Content="+Z" FontSize="14" Padding="4,5" ToolTip="Start at +Z"/>
+                <Button x:Name="State1" Content="−Z" FontSize="14" Padding="4,5" ToolTip="Start at −Z"/>
+                <Button x:Name="State2" Content="+X" FontSize="14" Padding="4,5" ToolTip="Start at +X"/>
+                <Button x:Name="State3" Content="+Y" FontSize="14" Padding="4,5" ToolTip="Start at +Y"/>
+              </UniformGrid>
+              <UniformGrid Columns="2">
+                <DockPanel Margin="0,0,5,0"><TextBlock Text="θ (°)" VerticalAlignment="Center" Margin="0,0,5,0"/><TextBox x:Name="InitTheta" ToolTip="Initial polar angle in degrees"/></DockPanel>
+                <DockPanel Margin="5,0,0,0"><TextBlock Text="φ (°)" VerticalAlignment="Center" Margin="0,0,5,0"/><TextBox x:Name="InitPhi" ToolTip="Initial azimuth in degrees"/></DockPanel>
+              </UniformGrid>
+            </StackPanel>
+            <TextBlock Text="W A V E F O R M" Style="{StaticResource Caption}" Margin="0,15,0,1"/>
+            <UniformGrid Columns="2">
+              <Button x:Name="Presets" Style="{StaticResource Field}" ToolTip="Replace this pulse with a complete example" Margin="0,5,0,0"/>
+              <Button x:Name="Shapes" Style="{StaticResource Field}" ToolTip="Apply a shape at the current length and resolution" Margin="0,5,0,0"/>
+            </UniformGrid>
             <DockPanel Margin="0,6,0,0">
-              <TextBox x:Name="RF" DockPanel.Dock="Right" Width="103"/>
-              <TextBlock Text="Ω₁ (rad/s)" VerticalAlignment="Center" FontFamily="Cambria"/>
+              <Button DockPanel.Dock="Right" x:Name="ClockUnit" Width="62" Style="{StaticResource Field}" Margin="4,0,0,0"/>
+              <TextBlock Text="Length" VerticalAlignment="Center" Width="64"/>
+              <TextBox x:Name="Length" ToolTip="Physical duration. Enter a number or a time such as 50 µs."/>
             </DockPanel>
-            <CheckBox x:Name="LinkZ" Content="Use Ω₁ for Z" FontFamily="Cambria" Margin="0,4"/>
-            <DockPanel x:Name="ZLine" Margin="0,0,0,4">
-              <TextBox x:Name="ZRate" DockPanel.Dock="Right" Width="103"/>
-              <TextBlock Text="Ωz (rad/s)" VerticalAlignment="Center" FontFamily="Cambria"/>
+            <DockPanel Margin="0,6,0,0">
+              <TextBlock Text="Samples" VerticalAlignment="Center" Width="64"/>
+              <Button x:Name="Resample" Content="Samples" FontSize="14" Padding="4,5" ToolTip="Resample the waveform"/>
             </DockPanel>
+            <StackPanel x:Name="Calibration" Margin="0,4,0,0">
+            <DockPanel Margin="0,5,0,0">
+              <TextBox x:Name="RF" Width="121" DockPanel.Dock="Right" ToolTip="Frequency multiplier. Type 10 kHz or 62831.85 rad/s."/>
+              <TextBlock Text="Ωx/(2π)" VerticalAlignment="Center" FontFamily="Cambria"/>
+            </DockPanel>
+              <DockPanel Margin="0,5,0,0">
+                <TextBox x:Name="YRate" Width="121" DockPanel.Dock="Right"/>
+                <CheckBox x:Name="LinkY" Content="Ωy = Ωx" FontSize="14" FontFamily="Cambria" ToolTip="Link Y to X. Clear to set its own multiplier."/>
+              </DockPanel>
+              <DockPanel Margin="0,5,0,0">
+                <TextBox x:Name="ZRate" Width="121" DockPanel.Dock="Right"/>
+                <CheckBox x:Name="LinkZ" Content="Ωz = Ωx" FontSize="14" FontFamily="Cambria" ToolTip="Link Z to X. Clear to set its own multiplier."/>
+              </DockPanel>
+            </StackPanel>
+            <UniformGrid Columns="2" Margin="0,10,0,3">
+              <Button x:Name="Samples" Content="Sample editor…" FontSize="14" Padding="4,5" ToolTip="Set precise values and transform channels"/>
+              <Button x:Name="Advanced" Content="More settings" FontSize="14" Padding="4,5" ToolTip="Units, channels, sampling, sign, display and initial components"/>
+            </UniformGrid>
+            <StackPanel x:Name="AdvancedPane" Visibility="Collapsed" Margin="0,4,0,8">
+              <Button x:Name="ControlUnits" Style="{StaticResource Field}" ToolTip="Convert existing fields" Margin="0,5,0,0"/>
+              <Button x:Name="ControlMode" Style="{StaticResource Field}" ToolTip="Interpolation of physical fields" Margin="0,5,0,0"/>
+              <Button x:Name="Hamiltonian" Style="{StaticResource Field}" ToolTip="Hamiltonian convention" Margin="0,5,0,0"/>
+            <DockPanel Margin="0,5,0,0">
+              <TextBox x:Name="Detune" Width="121" DockPanel.Dock="Right" ToolTip="Static offset including idle intervals"/>
+              <TextBlock Text="Δω/(2π)" VerticalAlignment="Center" FontFamily="Cambria"/>
+            </DockPanel>
+            <DockPanel Margin="0,5,0,0">
+              <TextBox x:Name="DrawRange" Width="121" DockPanel.Dock="Right" ToolTip="Minimum drawing range"/>
+              <TextBlock Text="Range ±" VerticalAlignment="Center" FontFamily="Cambria"/>
+            </DockPanel>
+              <UniformGrid Columns="3" Margin="0,10,0,4">
+                <TextBlock Text="Channel"/><TextBlock Text="Show"/><TextBlock Text="Drive"/>
+                <TextBlock Text="X" VerticalAlignment="Center"/><CheckBox x:Name="Show0" ToolTip="Show X"/><CheckBox x:Name="Drive0" ToolTip="Apply X"/>
+                <TextBlock Text="Y" VerticalAlignment="Center"/><CheckBox x:Name="Show1" ToolTip="Show Y"/><CheckBox x:Name="Drive1" ToolTip="Apply Y"/>
+                <TextBlock Text="Z" VerticalAlignment="Center"/><CheckBox x:Name="Show2" ToolTip="Show Z"/><CheckBox x:Name="Drive2" ToolTip="Apply Z"/>
+              </UniformGrid>
+              <StackPanel x:Name="CartesianPane">
+                <TextBlock Text="Initial X, Y, Z" Margin="0,7"/>
+                <UniformGrid Columns="3">
+                  <TextBox x:Name="InitX" ToolTip="Initial X" Margin="0,0,3,0"/>
+                  <TextBox x:Name="InitY" ToolTip="Initial Y" Margin="2,0,2,0"/>
+                  <TextBox x:Name="InitZ" ToolTip="Initial Z" Margin="3,0,0,0"/>
+                </UniformGrid>
+              </StackPanel>
+              <CheckBox x:Name="Forecast" Content="Show predicted path" Margin="0,9,0,0"/>
+              <Button x:Name="Pin" Content="Final marker" FontSize="14" Padding="4,5" ToolTip="Show the final point even with prediction off"/>
+              <StackPanel x:Name="DisplayMembers">
+                <Button x:Name="SpinStyle" Style="{StaticResource Field}" ToolTip="Choose how to display spin distributions" Margin="0,5,0,0"/>
+                <Button x:Name="SpinColor" Style="{StaticResource Field}" ToolTip="Color individual spins" Margin="0,5,0,0"/>
+              </StackPanel>
+              <UniformGrid Columns="2">
+                <Button x:Name="Smooth" Content="Smooth row" FontSize="14" Padding="4,5" ToolTip="Apply one smoothing pass"/>
+                <Button x:Name="Clear" Content="Clear row" FontSize="14" Padding="4,5" ToolTip="Zero the selected channel"/>
+              </UniformGrid>
+            </StackPanel>
+            <UniformGrid Columns="3" Margin="0,2,0,4">
+              <Button x:Name="LoadWaves" Content="Import" FontSize="14" Padding="4,5" ToolTip="Import controls from CSV"/>
+              <Button x:Name="SaveWaves" Content="Save CSV" FontSize="14" Padding="4,5" ToolTip="Export controls, field or magnetization"/>
+              <Button x:Name="Library" Content="Library" FontSize="14" Padding="4,5" ToolTip="Named pulses and automatic recovery"/>
+            </UniformGrid>
           </StackPanel>
-          <DockPanel Margin="0,5,0,0">
-            <TextBox x:Name="Detune" DockPanel.Dock="Right" Width="103" ToolTip="Added to the Z field in rad/s"/>
-            <TextBlock Text="Δω (rad/s)" FontFamily="Cambria" VerticalAlignment="Center"/>
-          </DockPanel>
-          <DockPanel Margin="0,6,0,0">
-            <TextBox x:Name="DrawRange" DockPanel.Dock="Right" Width="89" ToolTip="Positive full scale of the drawing grid"/>
-            <TextBlock Text="Range ±" VerticalAlignment="Center"/>
-          </DockPanel>
-          <TextBlock Text="I N I T I A L   X   Y   Z" Style="{StaticResource Caption}" Margin="0,12,0,7"/>
-          <UniformGrid Columns="3">
-            <TextBox x:Name="InitX" ToolTip="Initial X" Margin="0,0,3,0"/>
-            <TextBox x:Name="InitY" ToolTip="Initial Y" Margin="2,0,2,0"/>
-            <TextBox x:Name="InitZ" ToolTip="Initial Z" Margin="3,0,0,0"/>
+          <StackPanel x:Name="AnalysisPane" Visibility="Collapsed">
+            <TextBlock x:Name="Equations" Margin="0,6,0,2" TextWrapping="Wrap" FontFamily="Cambria" FontSize="14"/>
+            <TextBlock x:Name="FieldLabel" Margin="0,6,0,2" TextWrapping="Wrap" FontFamily="Cambria" FontSize="14"/>
+            <UniformGrid Columns="3" x:Name="Fields"/>
+            <TextBlock x:Name="StateLabel" Margin="0,6,0,2" TextWrapping="Wrap" FontFamily="Cambria" FontSize="14"/>
+            <UniformGrid Columns="3" x:Name="Magnetization"/>
+            <Grid x:Name="History" Height="112" Margin="0,6,0,0"/>
+            <TextBlock x:Name="EnsembleData" Margin="0,6,0,2" TextWrapping="Wrap" FontFamily="Cambria" FontSize="14"/>
+            <TextBlock x:Name="Probabilities" Margin="0,6,0,2" TextWrapping="Wrap" FontFamily="Cambria" FontSize="14"/>
+            <TextBlock x:Name="Amplitudes" Margin="0,6,0,2" TextWrapping="Wrap" FontFamily="Cambria" FontSize="14"/>
+            <TextBlock x:Name="Unitary" FontFamily="Consolas" Margin="0,8,0,0" FontSize="12"/>
+            <StackPanel x:Name="SweepPane">
+              <TextBlock Text="Final response" Margin="0,12,0,0"/>
+              <Button x:Name="Metric" Style="{StaticResource Field}" ToolTip="Inspect an ensemble response" Margin="0,5,0,0"/>
+              <Grid x:Name="SweepPlot" Height="140" Margin="0,6"/>
+              <TextBlock x:Name="SweepReadout" Margin="0,6,0,2" TextWrapping="Wrap" FontFamily="Cambria" FontSize="14"/>
+            </StackPanel>
+          </StackPanel>
+          <UniformGrid Columns="2" Margin="0,4">
+            <Button x:Name="SwitchPanel" Content="Show plots" FontSize="14" Padding="4,5" ToolTip="Switch between plotted data and editing waveforms"/>
+            <Button x:Name="Response" Content="Final response…" FontSize="14" Padding="4,5" ToolTip="Inspect and save a full-size response chart"/>
           </UniformGrid>
-          <TextBlock Text="E N S E M B L E" Style="{StaticResource Caption}" Margin="0,12,0,7"/>
-          <Button x:Name="Ensemble" Style="{StaticResource Field}" ToolTip="Configure amplitude and offset distributions"/>
-          <StackPanel x:Name="EnsembleTools" Margin="0,6,0,0">
-            <Button x:Name="SpinStyle" Style="{StaticResource Field}"/>
-            <Button x:Name="SpinColor" Style="{StaticResource Field}" Margin="0,6,0,0"/>
-            <Button x:Name="Response" Content="Final response…" Foreground="{DynamicResource Accent}" Margin="0,5,0,0"/>
-          </StackPanel>
-          <TextBlock x:Name="FinalValue" TextWrapping="Wrap" FontFamily="Cambria" FontSize="14" Foreground="{DynamicResource Muted}" Margin="0,10,0,0"/>
+          <TextBlock x:Name="FinalValue" Margin="0,6,0,2" TextWrapping="Wrap" FontFamily="Cambria" FontSize="14"/>
+          <TextBlock x:Name="RecoveryStatus" TextWrapping="Wrap" FontSize="13" Foreground="{DynamicResource Gold}"/>
+          <TextBlock x:Name="Match" TextWrapping="Wrap" FontSize="14" Foreground="{DynamicResource Accent}"/>
         </StackPanel>
       </ScrollViewer>
       </Grid>

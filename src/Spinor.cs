@@ -37,8 +37,8 @@ namespace Bloch
         }
         public string Matrix()
         {
-            return "⎛ " + Complex(W,Axis.Z) + "    " + Complex(Axis.Y,Axis.X) + " ⎞\n" +
-                "⎝ " + Complex(-Axis.Y,Axis.X) + "    " + Complex(W,-Axis.Z) + " ⎠";
+            return "│ " + Complex(W,Axis.Z).PadLeft(15) + "   " + Complex(Axis.Y,Axis.X).PadLeft(15) + " │\n" +
+                "│ " + Complex(-Axis.Y,Axis.X).PadLeft(15) + "   " + Complex(W,-Axis.Z).PadLeft(15) + " │";
         }
         public string Amplitudes(V unit)
         {

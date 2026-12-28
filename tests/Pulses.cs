@@ -94,6 +94,14 @@ namespace Bloch
             example.Frame = new ReferenceFrame(true,1e8);
             example.Validate();
             Check(Projection.Compose(example).Marks.Any(m=>m.Points.Length>60 && m.Weight==2.65),"dense lab local turns");
+            var shelf = new PulseLibrary(Path.GetFullPath("out/pulse-test"));
+            var study = EchoFigure();
+            study.Layers.Add(Example().Active);
+            shelf.Put("Demo",study,true);
+            Check(shelf.Names().Contains("Demo") && shelf.Get("Demo").Layers.Count==1,"single layer in library");
+            shelf.Put(null,example,true);
+            Check(shelf.Get(null).Active.Pin!=null,"draft includes reference");
+            Invalid(()=>shelf.Put("../bad",study,false));
             var f = EchoFigure();
             var q = Sequence.Inversion(false);
             q.Probe = 2; q.Hidden = 3; q.Muted = 6; q.SeparateY = true;

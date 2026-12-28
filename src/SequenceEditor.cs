@@ -13,19 +13,20 @@ namespace Bloch
     sealed partial class Editor
     {
         static readonly string[] ToolNames = { "Draw", "Line", "Pulse", "Point", "Erase", "Scrub" };
-        static readonly string[] Presets = { "Blank", "X inversion", "Fan out", "Spin echo" };
+        static readonly string[] Presets = { "Blank", "X inversion", "Fan out", "Spin echo", "10 kHz inversion · 50 µs", "15 turns · raised cosine" };
         static readonly string[] Units = { "s", "ms", "µs", "ns" };
         static readonly double[] Seconds = { 1, .001, 1e-6, 1e-9 };
-        static readonly string[] InputUnits = { "Normalized", "Absolute · rad/s" };
+        static readonly string[] InputUnits = { "Normalized", "Absolute · rad/s", "Direct · Hz" };
         static readonly string[] Between = { "Hold field", "Linear field" };
         static readonly string[] Hamiltonians = { "H = −b · σ / 2", "H = +b · σ / 2  (legacy)" };
-        static readonly string[] MemberStyles = { "Vectors and mean", "Tips and mean", "Mean only" };
+        static readonly string[] MemberStyles = { "Vectors and mean", "Tips and mean", "Mean only", "Fan and mean" };
         static readonly string[] Gradients = { "Color by offset", "Color by RF gain" };
-        static readonly string[] Sweeps = { "Single spin", "RF amplitude", "Offset", "RF × offset grid", "Custom CSV" };
+        static readonly string[] Sweeps = { "Single spin", "RF amplitude", "Offset", "RF × offset grid", "Custom CSV", "RF + offset samples" };
 
         readonly WaveView waves = new WaveView();
         bool designing, curves = true, computing;
         int unit = 1;
+        double lastDuration;
         CancellationTokenSource pending;
         bool Editing { get { return designing && Scene.Active.Run != null; } }
         bool ShowWaves { get { return Editing && curves; } }
@@ -42,19 +43,22 @@ namespace Bloch
                 {
                     if (!Scene.Demo && Scene.Layers.Count >= Figure.MaxLayers)
                         throw new InvalidDataException("Remove a trajectory before adding a simulation.");
-                    var layer = new Layer { Name = "Control sequence", Color = Scene.Demo ? 0 : Scene.Layers.Count % 6 };
+                    var layer = new Layer { Name = "Control sequence", Forecast = true, Color = Scene.Demo ? 0 : Scene.Layers.Count % 6 };
                     layer.SetRun(new SpinRun(Sequence.Example(1)));
+                    var recovered = Scene.Demo ? RecoverDraft() : null;
+                    if (recovered != null) layer = recovered.Active;
                     designing = curves = true;
                     Edit(f => {
                         if (f.Demo)
                         {
                             f.Layers.Clear(); f.Keys.Clear(); f.Demo = false; f.Ease = true;
-                            if (!f.Frame.Lab && f.Frame.Hz == 1) f.Frame = new ReferenceFrame(false, 3000);
+                            if (recovered != null) f.Frame = recovered.Frame;
+                            else if (!f.Frame.Lab && f.Frame.Hz == 1) f.Frame = new ReferenceFrame(false, 3000);
                         }
                         f.Selected = f.Layers.Count;
                         f.Layers.Add(layer);
                         if (f.Layers.Count == 1 || !f.RunSeconds.HasValue) f.RunSeconds = 5;
-                        f.Seek(Playing ? layer.Start : .0005);
+                        f.Seek(Playing ? layer.Start : recovered == null ? .0005 : recovered.Time);
                     });
                     return;
                 }
@@ -80,7 +84,15 @@ namespace Bloch
                 if (updating || !Editing || previous == null || box.Text == previous) return;
                 var input = box.Text.Trim();
                 box.Text = previous;
-                Try(() => Modify(s => apply(s, ParseRate(input, name))));
+                Try(() => Modify(s => {
+                    double value;
+                    if (name == "RF" || name == "ZRate" || name == "YRate" || name == "Detune")
+                        value = Quantity.Angular(input, previous);
+                    else if (name == "DrawRange" && !s.Normalized) value = Quantity.Angular(input,previous);
+                    else if (name == "Length") value = Quantity.Read(input,"s",Seconds[unit]);
+                    else value = ParseRate(input,name);
+                    apply(s,value);
+                }));
             };
         }
 
@@ -100,6 +112,7 @@ namespace Bloch
         void AttachSimulator()
         {
             Find<Grid>("WaveGrid").Children.Add(waves);
+            AttachPulseTools();
             waves.Seek = Seek;
             waves.CanPreview = () => pending == null;
             waves.Invalid = ex => Try(() => { throw new InvalidDataException(ex.Message); });
@@ -115,44 +128,47 @@ namespace Bloch
             Click("EditControls", SetMode);
             Click("SwitchPanel", () => { curves = !curves; Refresh(); });
             Menu("Presets", Presets, () => -1, i => {
-                unit = 1;
                 curves = true;
-                Submit(Sequence.Example(i), false, i == 3 ? .00038 : .0005);
+                Sequence s = i < 4 ? Sequence.Example(i) : Sequence.Inversion(i == 5);
+                Submit(s,false,i == 3 ? .00038 : s.Duration/2,i >= 4 ? (double?)1e7 : null);
             });
             Menu("ClockUnit", Units, () => unit, i => { unit = i; Refresh(); });
             Menu("WaveTool", ToolNames, () => (int)waves.Tool, i => { waves.Tool = (PenTool)i; Refresh(); });
             Menu("ControlMode", Between, () => (int)Current.Mode, i => Modify(s => s.Mode = (Sampling)i));
             Menu("Hamiltonian", Hamiltonians, () => Current.PositiveHamiltonian ? 1 : 0,
                 i => Modify(s => s.PositiveHamiltonian = i == 1));
-            Menu("ControlUnits", InputUnits, () => Current.Normalized ? 0 : 1, i => Modify(s => s.ConvertUnits(i == 0)));
+            Menu("ControlUnits", InputUnits, () => UnitIndex(Current), i => Modify(s => {
+                s.ConvertUnits(i == 0);
+                s.Hertz = i == 2;
+            }));
             Menu("SpinStyle", MemberStyles, () => (int)Scene.Active.Members, i => Edit(f => f.Active.Members = (SpinStyle)i));
             Menu("SpinColor", Gradients, () => (int)Scene.Active.Gradient, i => Edit(f => f.Active.Gradient = (Gradient)i));
             Find<CheckBox>("LinkZ").Click += delegate { Try(() => Modify(s => {
                 if (s.Linked) s.Z = s.XY;
                 s.Linked = !s.Linked;
             })); };
-            Find<CheckBox>("Snap").Click += delegate { waves.Snap = Find<CheckBox>("Snap").IsChecked == true; };
+            Find<CheckBox>("Snap").Click += delegate { waves.Snap = Find<CheckBox>("Snap").IsChecked == true; Refresh(); };
             Button("Clear").ToolTip = "Click a row label to select it, then clear that waveform";
             Click("Pin", () => Edit(f => f.Active.PinFinal = !f.Active.PinFinal));
             foreach (string key in new[] { "Clear", "Smooth" })
                 Click(key, () => Modify(s => s.Input = WaveStroke.Process(s.Input, waves.Row, key == "Smooth")));
-            ControlField("Length", (s, x) => s.Input = WaveStroke.Resize(s, x * Seconds[unit], s.Input.Count, false));
+            ControlField("Length", (s, x) => s.Input = WaveStroke.Resize(s, x, s.Input.Count, false));
             ControlField("RF", (s, x) => s.XY = x);
+            ControlField("YRate", (s, x) => s.Y = x);
             ControlField("ZRate", (s, x) => s.Z = x);
             ControlField("Detune", (s, x) => s.Detuning = x);
             ControlField("InitX", (s, x) => s.Initial.X = x);
             ControlField("InitY", (s, x) => s.Initial.Y = x);
             ControlField("InitZ", (s, x) => s.Initial.Z = x);
             ControlField("DrawRange", (s, x) => {
-                var copy = s.Copy();
-                copy.FitRange();
-                if (s.Input.Peak > 0 && x < copy.Limit) throw new InvalidDataException("Range must cover the existing control amplitudes.");
+                Numbers.Range(x, 1e-15, 1e12, "Range");
                 s.Limit = x;
+                s.ExpandRange();
             });
             Click("Resample", ResizeControls);
             Click("LoadWaves", LoadControls);
             Click("SaveWaves", SaveControls);
-            Click("Ensemble", ChooseEnsemble);
+            Click("Ensemble", () => ChooseEnsemble());
             Click("Response", ShowResponse);
         }
 
@@ -168,17 +184,19 @@ namespace Bloch
             if (computing) return;
             if (pending != null) { pending.Cancel(); pending = null; }
             sphere.Figure = Scene;
+            if (Editing) SetAnalysis(Scene);
             sphere.DrawFrame();
             Text("WaveStatus").Text = "";
             if (Editing) ShowFinal(Scene.Active.Run);
         }
 
         // A preview never enters Scene, the undo stack, a saved project or an export.
-        void Submit(Sequence s, bool preview, double? at)
+        void Submit(Sequence s, bool preview, double? at, double? frequency = null)
         {
             if (computing || (preview && pending != null)) return;
             var previous = Scene.Active.Run;
             int layerIndex = Scene.Selected;
+            int inspecting = Scene.Active.Inspect;
             if (pending != null) pending.Cancel();
             var job = pending = new CancellationTokenSource();
             if (!preview) SetBusy(true);
@@ -201,14 +219,11 @@ namespace Bloch
                 {
                     var draft = Scene.Copy();
                     draft.Active.SetRun(run);
-                    if (draft.Frame.Moving && draft.Active.Trail != Trail.None && draft.Active.Stroke != Stroke.Points)
-                    {
-                        try { draft.Frame.CheckGrid(run.Mean); }
-                        catch (InvalidDataException) { draft.Active.Trail = Trail.None; }
-                    }
-                    draft.Time = at.Value + draft.Active.Offset;
+                    draft.Time = Playing ? Scene.Time : at.Value + draft.Active.Offset;
                     sphere.Figure = draft;
                     sphere.DrawFrame();
+                    SetAnalysis(draft);
+                    PulseReadout(draft);
                     waves.DrawFrame();
                     ShowFinal(run);
                     return;
@@ -217,6 +232,8 @@ namespace Bloch
                     var l = f.Active;
                     double u = (l.Local(f.Time) - l.Data.Start) / previous.Sequence.Duration;
                     l.SetRun(run);
+                    if (frequency.HasValue && f.Layers.Count==1) f.Frame = new ReferenceFrame(f.Frame.Lab,frequency.Value);
+                    if (s.Duration != previous.Sequence.Duration) unit = TimeUnit(s.Duration);
                     if (s.Sweep != previous.Sequence.Sweep)
                         l.Gradient = s.Sweep == Sweep.Rabi ? Gradient.Amplitude : Gradient.Offset;
                     if (at.HasValue && !Playing) f.Seek(at.Value + l.Offset);
@@ -227,7 +244,7 @@ namespace Bloch
             Action compute = () => {
                 SpinRun run = null;
                 Exception failure = null;
-                try { run = new SpinRun(s, previous, preview, job.Token); }
+                try { run = new SpinRun(s, previous, preview, job.Token, inspecting); }
                 catch (Exception ex) { failure = ex; }
                 if (Root.Dispatcher.CheckAccess()) finish(run, failure);
                 else Root.Dispatcher.BeginInvoke(new Action(() => finish(run, failure)));
@@ -241,6 +258,7 @@ namespace Bloch
             computing = busy;
             Text("WaveStatus").Text = busy ? "Calculating…" : "";
             Find<Grid>("WaveGrid").IsHitTestVisible = !busy;
+            Button("Replay").IsEnabled = !busy && completed != null;
             Find<ScrollViewer>("SimulationPane").IsEnabled = !busy;
             Button("Save").IsEnabled = Button("Export").IsEnabled = !busy;
         }
@@ -257,6 +275,11 @@ namespace Bloch
         void RefreshSimulation()
         {
             if (Scene.Active.Run == null) designing = false;
+            if (Editing && lastDuration != Current.Duration)
+            {
+                lastDuration = Current.Duration;
+                unit = TimeUnit(lastDuration);
+            }
             Ui.ButtonText(Button("Simulate"), Editing ? "Figure" : "Simulate", Editing ? "Visualize" : "Simulate");
             Button("Simulate").ToolTip = Editing ? "Return to the figure, keeping simulated data" : "Create or edit a control sequence";
             Button("Simulate").Foreground = Palette.Brush(Editing ? palette.Accent : palette.Ink);
@@ -266,16 +289,17 @@ namespace Bloch
             Find<Grid>("Plot").Visibility = Shown(!ShowWaves);
             Button("EditControls").Visibility = Shown(Scene.Active.Run != null);
             Ui.ButtonText(Button("EditControls"), "Simulate", "Edit controls");
+            RefreshPulseTools();
             waves.Set(ShowWaves ? Scene : null, Seconds[unit], Units[unit]);
             waves.ToolTip = Scene.Frame.Lab ? "Edit the rotating-frame controls. The sphere and field plots show the lab frame." : null;
             if (!Editing) return;
-            var run = Scene.Active.Run;
+            SpinRun run = Scene.Active.Run;
             var s = run.Sequence;
             Ui.SelectText(Button("Presets"), "Presets");
             Ui.SelectText(Button("ClockUnit"), Units[unit]);
             Ui.SelectText(Button("ControlMode"), Between[(int)s.Mode]);
             Ui.SelectText(Button("Hamiltonian"), Hamiltonians[s.PositiveHamiltonian ? 1 : 0]);
-            Ui.SelectText(Button("ControlUnits"), InputUnits[s.Normalized ? 0 : 1]);
+            Ui.SelectText(Button("ControlUnits"), InputUnits[UnitIndex(s)]);
             Ui.SelectText(Button("WaveTool"), ToolNames[(int)waves.Tool]);
             Button("Resample").Content = s.Input.Count + "…";
             Button("SwitchPanel").Content = curves ? "Show plots" : "Edit waveforms";
@@ -286,21 +310,28 @@ namespace Bloch
                 if (!box.IsKeyboardFocusWithin) box.Text = x.ToString("G9", Numbers.Invariant);
             };
             field("Length", s.Duration / Seconds[unit]);
-            field("RF", s.XY);
-            field("ZRate", s.Z);
-            field("Detune", s.Detuning);
-            field("DrawRange", s.Limit);
+            foreach (string key in new[] { "RF", "YRate", "ZRate", "Detune", "DrawRange" })
+            {
+                var box = Find<TextBox>(key);
+                double rate = key=="RF" ? s.XY : key=="YRate" ? s.Gain(1) : key=="ZRate" ? s.Gain(2) : s.Detuning;
+                if (!box.IsKeyboardFocusWithin) box.Text = key=="DrawRange" ? s.Amplitude(s.Limit) :
+                    Quantity.Format(rate/Quantity.Turn,"Hz",10);
+            }
             field("InitX", s.Initial.X);
             field("InitY", s.Initial.Y);
             field("InitZ", s.Initial.Z);
-            Find<StackPanel>("Calibration").Visibility = Shown(s.Normalized);
+            Find<StackPanel>("Calibration").Visibility = Shown(s.Normalized || advanced);
             Find<CheckBox>("LinkZ").IsChecked = s.Linked;
-            Find<DockPanel>("ZLine").Visibility = Shown(!s.Linked);
+            Find<CheckBox>("LinkY").IsChecked = !s.SeparateY;
+            Find<TextBox>("YRate").IsEnabled = s.SeparateY;
+            Find<TextBox>("ZRate").IsEnabled = !s.Linked;
             Button("Ensemble").Content = Sweeps[(int)s.Sweep] + (s.Sweep == Sweep.Single ? "" : " · " + run.Members.Length) + "…";
-            Find<StackPanel>("EnsembleTools").Visibility = Shown(s.Sweep != Sweep.Single);
+            Find<StackPanel>("EnsembleTools").Visibility = Find<StackPanel>("DisplayMembers").Visibility =
+                Button("Response").Visibility = Shown(s.Sweep != Sweep.Single);
             Ui.SelectText(Button("SpinStyle"), MemberStyles[(int)Scene.Active.Members]);
             Ui.SelectText(Button("SpinColor"), Gradients[(int)Scene.Active.Gradient]);
             ShowFinal(run);
+            SetAnalysis(Scene);
         }
     }
 }

@@ -86,10 +86,11 @@ namespace Bloch
                 if (!f.Layers.Any(l => l.Run != null)) f.Plots.RemoveAll(c => c.IsField());
             }));
             Click("Loop", () => Edit(f => f.Loop = !f.Loop));
-            Field("Duration", (f, text) => f.RunSeconds = Numbers.Read(text, "Duration"));
+            Field("Duration", (f, text) => f.RunSeconds = Quantity.Read(text, "s"));
             Click("Rotating", () => SwitchFrame(false));
             Click("Lab", () => SwitchFrame(true));
-            Field("LarmorHz", (f, text) => f.Frame = new ReferenceFrame(f.Frame.Lab, Quantity.Read(text, "Hz")));
+            Field("LarmorHz", (f, text) => f.Frame = new ReferenceFrame(f.Frame.Lab,
+                Quantity.Read(text,"Hz",Quantity.UnitOf(Quantity.Format(f.Frame.Hz,"Hz",12),"Hz"))));
             Click("Plots", PlotOptions);
             Click("Trail", () => Ui.Options(Button("Trail"), Trails, (int)Scene.Active.Trail,
                 i => Edit(f => f.Active.Trail = (Trail)i)));
@@ -195,7 +196,10 @@ namespace Bloch
                 button.Foreground = Palette.Brush(active ? palette.Accent : palette.Ink);
             }
             Find<DockPanel>("FrequencyRow").Visibility = Shown(frame.Lab);
-            Find<TextBox>("LarmorHz").Text = Numbers.Exact(frame.Hz);
+            Find<TextBox>("LarmorHz").Text = Quantity.Format(frame.Hz,"Hz",12);
+            Text("FrameWarning").Text = frame.Nearby(Scene.Active.Run) ?
+                "Dense path · showing nearby turns. Increase playback duration to resolve fast motion." :
+                "Fast precession. Increase playback duration to resolve each turn.";
             Text("FrameWarning").Visibility = Shown(frame.Moving && Scene.Duration * Math.Abs(frame.Hz) > Scene.PlaybackSeconds * 6);
         }
 
@@ -215,8 +219,8 @@ namespace Bloch
             RefreshFrame();
             RefreshSimulation();
             Text("Title").Text = Scene.Demo ? "Trajectory comparison" : fileName;
-            Button("Undo").IsEnabled = undo.Count > 0;
-            Button("Redo").IsEnabled = redo.Count > 0;
+            Button("Undo").IsEnabled = undo.Count > 0 && draftBeforeReplay == null;
+            Button("Redo").IsEnabled = redo.Count > 0 && draftBeforeReplay == null;
             Button("Remove").IsEnabled = Scene.Layers.Count > 1;
             Button("Reload").IsEnabled = Button("Sampling").IsEnabled = l.Run == null;
             Button("Import").IsEnabled = Scene.Demo || Scene.Layers.Count < Figure.MaxLayers;
@@ -230,8 +234,8 @@ namespace Bloch
             Ui.SelectText(Button("Width"), Times(l.Width));
             Ui.SelectText(Button("Sampling"), l.Run == null ? Modes[(int)l.Sampling] : "Spin evolution");
             var duration = Find<TextBox>("Duration");
-            duration.IsEnabled = Scene.Duration > 0;
-            duration.Text = duration.IsEnabled ? Numbers.Exact(Scene.PlaybackSeconds) : "—";
+            duration.IsEnabled = Scene.Duration > 0 && draftBeforeReplay == null;
+            duration.Text = Scene.Duration > 0 ? Numbers.Exact(Scene.PlaybackSeconds) : "—";
             SizeTimeline();
             Ui.SelectText(Button("Plots"), Scene.Plots.Count == 0 ? "Plots" : "Plots · " + Scene.Plots.Count);
             Button("Plots").Foreground = Palette.Brush(Scene.Plots.Count == 0 ? palette.Ink : palette.Accent);
@@ -261,7 +265,13 @@ namespace Bloch
 
         void Frame()
         {
+            if (waves.Drawing && Playing && sphere.Figure != Scene)
+            {
+                sphere.Figure.Time = Scene.Time;
+                sphere.Figure.View = Scene.View;
+            }
             sphere.DrawFrame();
+            if (Editing && analysis && !presentation) historyPlot.DrawFrame();
             if (!presentation)
             {
                 if (ShowWaves) waves.DrawFrame();
@@ -275,6 +285,7 @@ namespace Bloch
 
         void UpdateReadouts()
         {
+            if (Editing) PulseReadout(sphere.Figure);
             if (Scene.Keys.Count > 0)
             {
                 var zoom = Button("Zoom");

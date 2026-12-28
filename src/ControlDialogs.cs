@@ -14,7 +14,9 @@ namespace Bloch
         void ResizeControls()
         {
             var form = new Form(window, Root, "Resample controls", "Resample");
-            form.Note("Build a uniform time grid with the current field interpolation. A coarse grid can miss short pulses.");
+            form.Note(Current.Mode == Sampling.Hold ?
+                "Hold field preserves each channel’s integrated area. Rotations about different axes can still change the final state." :
+                "Linear field samples the ramps on a uniform time grid. A coarse grid can miss narrow features.");
             var count = form.Row("Samples", new TextBox { Text = Current.Input.Count.ToString() });
             Track result = null;
             if (form.Accept(() => result = WaveStroke.Resize(Current, Current.Duration, int.Parse(count.Text), true)))
@@ -34,6 +36,7 @@ namespace Bloch
             var names = table.First.Select((s, i) => i + 1 + "    " + s).ToArray();
             int timeUnit = table.Header ? 0 : unit;
             bool normalized = table.Header ? table.First[cols[1]].ToLowerInvariant().StartsWith("u") : Current.Normalized;
+            bool hertz = !table.Header && Current.Hertz;
             var sampling = Current.Mode;
             for (int i = 1; i <= 3; i++)
             {
@@ -42,14 +45,15 @@ namespace Bloch
             }
             form.Choice("Time", new[] { "Use current length" }.Concat(names).ToArray(), cols[0] + 1, n => cols[0] = n - 1);
             form.Choice("Time units", Units, timeUnit, n => timeUnit = n);
-            form.Choice("Values", InputUnits, normalized ? 0 : 1, n => normalized = n == 0);
+            form.Choice("Values", InputUnits, normalized ? 0 : hertz ? 2 : 1, n => { normalized = n == 0; hertz = n == 2; });
             form.Choice("Between rows", Between, (int)sampling, n => sampling = (Sampling)n);
             var s2 = Current.Copy();
             if (!form.Accept(() => {
                 var data = table.Map(header.IsChecked == true, cols, Current.Duration);
                 double factor = cols[0] < 0 ? 1 : Seconds[timeUnit];
                 var rows = Enumerable.Range(0, data.Count);
-                s2.Input = new Track(rows.Select(i => data.Time(i) * factor), rows.Select(data.At));
+                s2.Input = new Track(rows.Select(i => data.Time(i) * factor), rows.Select(i => data.At(i) * (hertz ? Quantity.Turn : 1)));
+                s2.Hertz = hertz;
                 s2.Normalized = normalized;
                 s2.Mode = sampling;
                 s2.FitRange();
@@ -107,11 +111,18 @@ namespace Bloch
             return Enumerable.Range(0, track.Count).Select(track.At).ToArray();
         }
 
-        void ChooseEnsemble()
+        static double ReadSweep(string input, bool rate)
+        {
+            return rate ? Quantity.Angular(input,"") : Numbers.Read(input,"Gain");
+        }
+
+        void ChooseEnsemble(bool start = false)
         {
             var s = Current.Copy();
-            var form = new Form(window, Root, "Spin ensemble", "Apply");
-            form.Note("Each spin starts at the same magnetization. RF gain multiplies X and Y. The offset adds to the Z field in rad/s.");
+            if (start) s.Sweep = Sweep.Rabi;
+            s.Probe = -1;
+            var form = new Form(window, Root, "Spin ensemble", "Apply", 468);
+            form.Note("Each spin starts at the same magnetization. Offsets add to the Z field. Enter rad/s or use a frequency such as 250 Hz.");
             Action update = null;
             var count = new TextBox { Text = s.Count.ToString() };
             form.Choice("Vary", Sweeps, (int)s.Sweep, i => {
@@ -121,12 +132,32 @@ namespace Bloch
                 update();
             });
             form.Row("Per axis", count);
-            var weight = form.Choice("Weights", new[] { "Uniform", "Gaussian (±3σ)" }, s.Gaussian ? 1 : 0, i => s.Gaussian = i == 1);
+            var weight = form.Choice("Weights", new[] { "Uniform", "Gaussian (±3σ)" }, s.Gaussian ? 1 : 0, i => { s.Gaussian = i == 1; update(); });
             Func<string, double, TextBox> number = (label, x) => form.Row(label, new TextBox { Text = Numbers.Exact(x) });
             var g0 = number("Min gain", s.MinGain);
             var g1 = number("Max gain", s.MaxGain);
             var z0 = number("Min offset", s.MinOffset);
             var z1 = number("Max offset", s.MaxOffset);
+            var global = form.Check("Scale all three drives with RF gain",s.GlobalGain);
+            bool centered = false;
+            var entry = form.Choice("Enter as",new[] { "Minimum / maximum", "Center / spread" },0,i=>{
+                bool center = i==1;
+                if (center == centered) return;
+                double scale = s.Gaussian ? 3 : 1;
+                foreach (var pair in new[] { new[] {g0,g1}, new[] {z0,z1} })
+                {
+                    try
+                    {
+                        double a = ReadSweep(pair[0].Text,pair[0]==z0);
+                        double b = ReadSweep(pair[1].Text,pair[1]==z1);
+                        pair[0].Text=Numbers.Exact(center ? (a+b)/2 : a-scale*b);
+                        pair[1].Text=Numbers.Exact(center ? (b-a)/(2*scale) : a+scale*b);
+                    }
+                    catch (InvalidDataException) { pair[0].Text=pair[1].Text=""; }
+                }
+                centered=center;
+                update();
+            });
             var load = new Button { Content = "Load gain, offset, weight CSV…", Margin = new Thickness(0,6,0,6) };
             load.Click += delegate {
                 var file = new OpenFileDialog { Title = "Import ensemble", Filter = "CSV|*.csv;*.txt" };
@@ -140,13 +171,22 @@ namespace Bloch
             var note = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0,6,0,0) };
             form.Add(note);
             update = () => {
-                bool grid = s.Sweep == Sweep.Grid;
+                bool grid = s.Sweep == Sweep.Grid, both = grid || s.Sweep == Sweep.Paired;
+                global.Visibility = Shown(s.Sweep != Sweep.Single && s.Sweep != Sweep.Detuning);
+                ((Panel)entry.Parent).Visibility = Shown(s.Sweep!=Sweep.Single && s.Sweep!=Sweep.Custom);
+                string spread=s.Gaussian ? " σ" : " ±";
+                Action<TextBox,string> caption=(box,name)=>((TextBlock)((Panel)box.Parent).Children[0]).Text=name;
+                caption(count, grid ? "Per axis" : "Members");
+                caption(g0,centered ? "Gain center" : "Min gain");
+                caption(g1,centered ? "Gain"+spread : "Max gain");
+                caption(z0,centered ? "Offset center" : "Min offset");
+                caption(z1,centered ? "Offset"+spread : "Max offset");
                 ((Panel)count.Parent).Visibility = ((Panel)weight.Parent).Visibility =
                     Shown(s.Sweep != Sweep.Single && s.Sweep != Sweep.Custom);
-                ((Panel)g0.Parent).Visibility = ((Panel)g1.Parent).Visibility = Shown(grid || s.Sweep == Sweep.Rabi);
-                ((Panel)z0.Parent).Visibility = ((Panel)z1.Parent).Visibility = Shown(grid || s.Sweep == Sweep.Detuning);
+                ((Panel)g0.Parent).Visibility = ((Panel)g1.Parent).Visibility = Shown(both || s.Sweep == Sweep.Rabi);
+                ((Panel)z0.Parent).Visibility = ((Panel)z1.Parent).Visibility = Shown(both || s.Sweep == Sweep.Detuning);
                 load.Visibility = Shown(s.Sweep == Sweep.Custom);
-                note.Text = grid ? "Choose 2–32 spins per axis. Open Final response to view a heatmap." :
+                note.Text = s.Sweep == Sweep.Paired ? "Pair 2–1024 evenly distributed ranks of gain and offset. Gaussian uses equal-weight quantiles within ±3σ." : grid ? "Choose 2–32 spins per axis. Open Final response to view a heatmap." :
                     s.Sweep == Sweep.Custom ? (s.Custom == null ? "Three columns with optional gain,offset,weight header." :
                         s.Custom.Length + " members loaded.") : s.Sweep == Sweep.Single ? "One spin with the specified field." :
                         "Choose 2–1024 spins. The mean follows the selected weights.";
@@ -160,9 +200,21 @@ namespace Bloch
                 if (s.Sweep != Sweep.Single && s.Sweep != Sweep.Custom)
                 {
                     s.Count = int.Parse(count.Text);
-                    if (s.Sweep != Sweep.Detuning) { s.MinGain = ParseRate(g0.Text, "Gain"); s.MaxGain = ParseRate(g1.Text, "Gain"); }
-                    if (s.Sweep != Sweep.Rabi) { s.MinOffset = ParseRate(z0.Text, "Offset"); s.MaxOffset = ParseRate(z1.Text, "Offset"); }
+                    double width = s.Gaussian ? 3 : 1;
+                    if (s.Sweep != Sweep.Detuning)
+                    {
+                        double a = ReadSweep(g0.Text,false), b = ReadSweep(g1.Text,false);
+                        s.MinGain = centered ? a-width*b : a;
+                        s.MaxGain = centered ? a+width*b : b;
+                    }
+                    if (s.Sweep != Sweep.Rabi)
+                    {
+                        double a = ReadSweep(z0.Text,true), b = ReadSweep(z1.Text,true);
+                        s.MinOffset = centered ? a-width*b : a;
+                        s.MaxOffset = centered ? a+width*b : b;
+                    }
                 }
+                s.GlobalGain = global.IsChecked==true && s.Sweep!=Sweep.Detuning && s.Sweep!=Sweep.Single;
                 s.Members();
             })) return;
             Submit(s, false, null);

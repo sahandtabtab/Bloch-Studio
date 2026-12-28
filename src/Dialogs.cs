@@ -114,6 +114,7 @@ namespace Bloch
                 Figure next;
                 using (var stream = File.OpenRead(path)) next = Project.Load(stream);
                 if (!MayClose()) return;
+                completed = null;
                 ChangeFigure(next);
                 fileName = Path.GetFileName(path);
                 dirty = false;

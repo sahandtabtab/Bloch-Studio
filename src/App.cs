@@ -22,7 +22,7 @@ namespace Bloch
                 Background = Palette.Brush(new Palette(false).Paper),
                 WindowState = work.Width < 1400 || work.Height < 850 ? WindowState.Maximized : WindowState.Normal
             };
-            new Editor(window, Example.Create());
+            new Editor(window, Example.Create(), AppDomain.CurrentDomain.BaseDirectory);
             app.Run(window);
         }
     }

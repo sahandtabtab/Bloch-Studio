@@ -24,6 +24,7 @@ namespace Bloch
         long lastText;
         Palette palette;
         double playStart;
+        internal bool ThrowOnError { get; set; }
         bool dirty, presentation, updating, manualCamera;
         internal bool Playing { get { return watch.IsRunning; } }
         string fileName = "Untitled";
@@ -36,7 +37,7 @@ namespace Bloch
             Button(id).Click += delegate { Try(act); };
         }
 
-        public Editor(Window window, Figure initial)
+        public Editor(Window window, Figure initial, string libraryHome = null)
         {
             this.window = window;
             Scene = initial;
@@ -63,14 +64,13 @@ namespace Bloch
                 window.AllowDrop = true;
                 window.Drop += (s, e) => {
                     var files = e.Data.GetData(DataFormats.FileDrop) as string[];
+                    if (draftBeforeReplay != null) return;
                     if (files == null || files.Length != 1) return;
                     Try(() => OpenFile(files[0], false));
                 };
             }
             Root.SizeChanged += delegate {
-                bool small = Root.ActualWidth < 1120;
-                Find<Border>("Left").Width = small ? 208 : 232;
-                Find<Border>("Right").Width = small ? 232 : 254;
+                PulseLayout();
                 SizeTimeline();
             };
             Root.PreviewMouseDown += (s, e) => {
@@ -79,6 +79,7 @@ namespace Bloch
             };
             AttachControls();
             AttachSimulator();
+            if (libraryHome != null) PrepareLibrary(libraryHome);
             Refresh();
         }
 
@@ -87,13 +88,14 @@ namespace Bloch
             try { action(); }
             catch (Exception e)
             {
-                if (window == null) throw;
+                if (window == null || ThrowOnError) throw;
                 MessageBox.Show(window, e.Message, "Bloch Studio", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         }
 
         bool MayClose()
         {
+            if (draftBeforeReplay != null) Replay();
             if (!dirty) return true;
             var answer = MessageBox.Show(window, "Save your changes to this figure?", "Bloch Studio",
                 MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
@@ -104,6 +106,7 @@ namespace Bloch
 
         public void Edit(Action<Figure> change)
         {
+            if (draftBeforeReplay != null) return;
             var next = Scene.Copy();
             change(next);
             if (next.Time < next.Start || next.Time > next.End) next.Seek(next.Time);
@@ -112,7 +115,7 @@ namespace Bloch
             try { next.Validate(); }
             catch (InvalidDataException ex)
             {
-                if (window == null) throw;
+                if (window == null || ThrowOnError) throw;
                 Refresh();
                 if (next.Frame.Lab) Find<DockPanel>("FrequencyRow").Visibility = Visibility.Visible;
                 MessageBox.Show(window, ex.Message, "Bloch Studio", MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -137,12 +140,13 @@ namespace Bloch
             if (next.Duration <= 0) Stop();
             if (next.Keys.Count != Scene.Keys.Count || !next.Keys.SequenceEqual(Scene.Keys)) manualCamera = false;
             Scene = next;
+            if (draftBeforeReplay == null && Scene.Active.Run != null && designing) QueueRecovery();
             if (Playing && retime) Anchor();
         }
 
         void Restore(List<Figure> source, List<Figure> destination)
         {
-            if (source.Count == 0) return;
+            if (source.Count == 0 || draftBeforeReplay != null) return;
             destination.Add(Scene);
             var previous = source.Last();
             if (Playing) previous.Seek(Scene.Time);
@@ -156,7 +160,7 @@ namespace Bloch
         {
             manualCamera = Playing && Scene.Keys.Count > 0;
             Scene.View = camera;
-            if (!Scene.Demo) dirty = true;
+            if (!Scene.Demo && draftBeforeReplay == null) dirty = true;
             Button("Zoom").Content = ZoomLabel(camera);
             sphere.DrawFrame();
         }
@@ -245,6 +249,7 @@ namespace Bloch
             clock.Reset();
             lastText = -100;
             watch.Restart();
+            lastPass = 0;
         }
 
         void Play()
@@ -255,18 +260,29 @@ namespace Bloch
             Anchor();
             CompositionTarget.Rendering += Playback;
             Ui.ButtonText(Button("Play"), "Pause");
+            Button("FocusPlay").Content = "Pause";
         }
 
         void Playback(object sender, EventArgs args)
         {
             var stamp = ((RenderingEventArgs)args).RenderingTime;
             if (stamp == lastRender || !Playing) return;
-            if (plot.IsMouseCaptured || waves.IsMouseCaptured) { Anchor(); return; }
+            if (plot.IsMouseCaptured || waves.Scrubbing) { Anchor(); return; }
             lastRender = stamp;
             double seconds = Scene.PlaybackSeconds;
             double span = Scene.Duration, start = Scene.Start;
             double elapsed = watch.Elapsed.TotalSeconds;
             double remaining = seconds * ((Scene.End - playStart) / span);
+            if (elapsed >= remaining && Editing && draftBeforeReplay == null)
+            {
+                double pass = 1 + Math.Floor((elapsed-remaining)/seconds);
+                if (pass != lastPass)
+                {
+                    lastPass = pass;
+                    completed = Scene.Copy();
+                    Button("Replay").IsEnabled = !computing;
+                }
+            }
             if (!Scene.Loop && elapsed >= remaining)
             {
                 Stop();
@@ -288,6 +304,7 @@ namespace Bloch
             CompositionTarget.Rendering -= Playback;
             watch.Stop();
             UpdateReadouts();
+            Button("FocusPlay").Content = "Play";
             Ui.ButtonText(Button("Play"), "Play");
         }
 
@@ -297,7 +314,10 @@ namespace Bloch
             foreach (string id in new[] { "Left", "Right", "TopBar", "Timeline", "Legend", "ViewBar" })
                 Find<FrameworkElement>(id).Visibility = presentation ? Visibility.Collapsed : Visibility.Visible;
             sphere.ToolTip = presentation ? null : "Drag to orbit · Scroll to zoom · Double-click to reset";
-            if (!presentation) Frame();
+            Find<StackPanel>("FocusActions").Visibility = Shown(presentation);
+            Button("FocusPlay").Content = Playing ? "Pause" : "Play";
+            Scene.WavePlacement = presentation && WavePicture.Source(Scene) != null ? 2 : 0;
+            Frame();
             Root.Focus();
         }
 
@@ -311,6 +331,13 @@ namespace Bloch
             }
             if (computing && args.Key != Key.Space) { args.Handled = true; return; }
             if (Keyboard.FocusedElement is TextBox) return;
+            if (draftBeforeReplay != null && args.Key == Key.Escape && !presentation)
+            { Replay(); args.Handled = true; return; }
+            if (picking && args.Key == Key.Escape)
+            { picking = false; RefreshPulseTools(); args.Handled = true; return; }
+            if (draftBeforeReplay != null && Keyboard.Modifiers == ModifierKeys.Control) { args.Handled = true; return; }
+            if (ShowWaves && !presentation && waves.IsKeyboardFocusWithin && WaveKey(args.Key))
+            { args.Handled = true; return; }
             if (Keyboard.Modifiers == ModifierKeys.Control)
             {
                 switch (args.Key)

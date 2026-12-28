@@ -17,7 +17,7 @@ namespace Bloch
         readonly int row;
         readonly PenTool tool;
         readonly int anchor;
-        readonly double level;
+        readonly double level, increment, limit;
         int last;
         double previous;
         readonly double[] times;
@@ -31,11 +31,13 @@ namespace Bloch
             else v.Z = value;
         }
 
-        public WaveStroke(Track data, int axis, PenTool tool, int index, double value)
+        public WaveStroke(Track data, int axis, PenTool tool, int index, double value, double step = 0, double range = 1)
         {
             source = data;
             row = axis;
             this.tool = tool;
+            increment = step;
+            limit = range;
             anchor = last = index;
             level = previous = value;
             times = Enumerable.Range(0, data.Count).Select(data.Time).ToArray();
@@ -58,7 +60,7 @@ namespace Bloch
             {
                 double u = index == last ? 1 : (times[i] - times[last]) / (times[index] - times[last]);
                 double y = tool == PenTool.Erase ? 0 : tool == PenTool.Pulse ? level : previous + u * (value - previous);
-                Put(ref values[i], row, y);
+                Put(ref values[i], row, increment > 0 ? PulseTools.Snap(y,increment,limit) : y);
             }
             last = index;
             previous = value;
@@ -136,6 +138,12 @@ namespace Bloch
         bool scrubbing;
         public PenTool Tool;
         public bool Snap;
+        public double Step = .25;
+        public bool Scrubbing { get { return scrubbing && IsMouseCaptured; } }
+        public bool Locked { get; set; }
+        double range, level;
+        int index;
+        public double Increment { get { return Snap ? Step : 0; } }
         public int Row { get; private set; }
         public Action<Track, double, bool> Changed;
         public Action<double> Seek;
@@ -148,7 +156,7 @@ namespace Bloch
         public double UnitScale;
         public bool Drawing { get { return stroke != null; } }
         public double PointerTime { get; private set; }
-        double Span { get { return Math.Max(1, ActualWidth - LeftEdge - 18); } }
+        double Span { get { return Math.Max(1, ActualWidth - LeftEdge - 93); } }
         double Band { get { return Math.Max(1, (ActualHeight - 22) / 3); } }
         double Radius { get { return Band * .41; } }
         double X(double t) { return LeftEdge + Span * ((t - sequence.Input.Start) / sequence.Duration); }
@@ -163,7 +171,11 @@ namespace Bloch
                 Focus();
                 var p = e.GetPosition(this);
                 scrubbing = Tool == PenTool.Scrub || e.ChangedButton == MouseButton.Right || p.Y > Band * 3;
-                if (!scrubbing) Row = (int)Numbers.Clamp(p.Y / Band, 0, 2);
+                if (!scrubbing)
+                {
+                    Row = (int)Numbers.Clamp(p.Y / Band, 0, 2);
+                    if (Locked || (sequence.Hidden & (1 << Row)) != 0 || p.X > LeftEdge + Span) return;
+                }
                 if (!scrubbing && p.X < LeftEdge) { Redraw(); return; }
                 CaptureMouse();
                 Update(p, false);
@@ -196,6 +208,12 @@ namespace Bloch
             figure = scene;
             sequence = scene == null ? null : scene.Active.Run.Sequence;
             if (scene != null) ink = new Palette(scene);
+            if (sequence != null)
+            {
+                range = Math.Max(WavePicture.Range(sequence,scene.Active.Pin),Increment);
+                if ((sequence.Hidden & (1<<Row)) != 0)
+                    Row = Enumerable.Range(0,3).FirstOrDefault(k => (sequence.Hidden & (1<<k)) == 0);
+            }
             UnitScale = scale;
             Unit = unit;
             fitted = new Size();
@@ -206,18 +224,18 @@ namespace Bloch
         {
             var input = sequence.Input;
             double u = Numbers.Clamp((p.X - LeftEdge) / Span, 0, 1);
-            if (Snap && !scrubbing) u = Math.Round(u * 100) / 100;
             PointerTime = input.Start + sequence.Duration * u;
             if (scrubbing) { Seek(figure.Active.Offset + PointerTime); return; }
             int i = input.Index(PointerTime);
             if (i < input.Count - 1 && input.Time(i + 1) - PointerTime < PointerTime - input.Time(i)) ++i;
             double y = Numbers.Clamp(((Row + .5) * Band - p.Y) / Radius, -1, 1);
-            if (Snap) y = Math.Round(y * 10) / 10;
-            y *= sequence.Limit;
-            if (stroke == null) stroke = new WaveStroke(input, Row, Tool, i, y);
+            y = PulseTools.Snap(y*range,Increment,range);
+            level = y;
+            index = i;
+            if (stroke == null) stroke = new WaveStroke(input, Row, Tool, i, y, Increment, range);
             else stroke.Move(i, y);
-            Status("xyz"[Row] + "  " + Numbers.Short(WaveStroke.Get(stroke.At(i), Row)) + "   ·   " +
-                Numbers.Short((input.Time(i) + figure.Active.Offset) / UnitScale) + " " + Unit);
+            Status("xyz"[Row] + "   " + sequence.Amplitude(WaveStroke.Get(stroke.At(i),Row)) +
+                "   ·   " + Quantity.Format(input.Time(i) + figure.Active.Offset,"s"));
             Redraw();
             waiting = !final && !CanPreview();
             if (!waiting) Send(final);
@@ -244,40 +262,64 @@ namespace Bloch
             fitted = RenderSize;
             var data = sequence.Input;
             var a = new Artwork(ActualWidth, ActualHeight);
-            for (int j = 0; j <= 4; j++)
+            int divisions = Span < 450 ? 2 : 4;
+            for (int j = 0; j <= divisions; j++)
             {
-                double x = LeftEdge + Span * j / 4;
+                double x = LeftEdge + Span * j / divisions;
                 a.Line(new Point(x, 0), new Point(x, 3 * Band), ink.Rule, .7);
-                a.Text(new Point(x - (j == 4 ? 23 : 0), Band * 3 + 10),
-                    Numbers.Short((figure.Active.Start + sequence.Duration * j / 4) / UnitScale) + " " + Unit, 13, ink.Muted);
+                a.Text(new Point(x - (j == divisions ? 6 : 0), Band * 3 + 10),
+                    Numbers.Short((figure.Active.Start + sequence.Duration * j / divisions) / UnitScale) + " " + Unit, 13, ink.Muted);
             }
             for (int k = 0; k < 3; ++k)
             {
                 double y0 = Band * (k + .5);
-                string color = ink.Colors[k == 2 ? 3 : k];
+                string color = (sequence.Muted & (1 << k)) == 0 ? ink.Colors[k] : ink.Muted;
                 if (k == Row)
                     a.Path(new[] { new Point(0, y0 - 11), new Point(35, y0 - 11),
                         new Point(35, y0 + 11), new Point(0, y0 + 11) }, null, 0, false, ink.Hover);
                 a.Text(new Point(13, y0), sequence.Normalized ? "u" : "b", 18, color, true);
                 a.Text(new Point(23, y0 + 4), "xyz"[k].ToString(), 14, color, true);
                 a.Line(new Point(LeftEdge, y0), new Point(LeftEdge + Span, y0), ink.Tone(ink.Muted,.56), .9);
-                if (Band >= 42)
+                if (Band >= 42 && sequence.Normalized)
                 {
-                    a.Text(new Point(30, y0 - Radius), sequence.Limit.ToString("G3", Numbers.Invariant), 11, ink.Muted);
-                    a.Text(new Point(30, y0 + Radius), (-sequence.Limit).ToString("G3", Numbers.Invariant), 11, ink.Muted);
+                    a.Text(new Point(30, y0 - Radius), range.ToString("G3", Numbers.Invariant), 11, ink.Muted);
+                    a.Text(new Point(30, y0 + Radius), (-range).ToString("G3", Numbers.Invariant), 11, ink.Muted);
                 }
                 if (k > 0) a.Line(new Point(LeftEdge, k * Band), new Point(LeftEdge + Span, k * Band), ink.Rule, .75);
+                if ((sequence.Hidden & (1<<k)) != 0)
+                {
+                    a.Text(new Point(LeftEdge+Span/2,y0-8),"Hidden",13,ink.Muted);
+                    continue;
+                }
+                if (stroke != null && Snap && k==Row && Tool!=PenTool.Erase)
+                {
+                    double stride = Step*Math.Max(1,Math.Ceiling(range/Step/6));
+                    for (int j = -6; j <= 6; j++)
+                        if (Math.Abs(j*stride) <= range)
+                        {
+                            double yp = y0 - Radius*j*stride/range;
+                            a.Line(new Point(LeftEdge,yp),new Point(LeftEdge+Span,yp),ink.Tone(color,.22),.8);
+                        }
+                    double at = y0 - Radius*level/range;
+                    a.Line(new Point(LeftEdge,at),new Point(LeftEdge+Span,at),ink.Tone(color,.7),1.1);
+                }
                 var points = new List<Point>();
                 for (int i = 0; i < data.Count; ++i)
                 {
                     V v = stroke == null ? data.At(i) : stroke.At(i);
-                    double y = y0 - Radius * WaveStroke.Get(v, k) / sequence.Limit;
+                    double y = y0 - Radius * WaveStroke.Get(v, k) / range;
                     var p = new Point(X(data.Time(i)), y);
                     if (i > 0 && sequence.Mode == Sampling.Hold) points.Add(new Point(p.X, points.Last().Y));
                     points.Add(p);
                     if (data.Count < 65 || (Tool == PenTool.Point && data.Count < Span / 4))
                         a.Circle(p, 2.5, color);
                 }
+                var area = new List<Point>(points);
+                area.Add(new Point(LeftEdge+Span,y0));
+                area.Add(new Point(LeftEdge,y0));
+                a.Path(area,null,0,false,ink.Tone(color,.12));
+                if (figure.Active.Pin != null)
+                    WavePicture.Curve(a,ink,figure.Active.Pin.Sequence,sequence,k,LeftEdge,Span,y0,Radius/range,true,color,1.3);
                 a.Path(points, color, 1.8);
             }
             using (var dc = Paper.RenderOpen()) a.Draw(dc, cache);
@@ -292,12 +334,15 @@ namespace Bloch
             var a = new Artwork(ActualWidth, ActualHeight);
             a.Line(new Point(x, 1), new Point(x, Band * 3), ink.Ink, 1.2);
             a.Circle(new Point(x, 3), 3, ink.Ink);
-            if (stroke == null)
+            var b = stroke == null ? sequence.Input.Sample(t,sequence.Mode) : stroke.At(index);
+            for (int i = 0; i < 3; i++)
             {
-                var b = sequence.Input.Sample(t, sequence.Mode);
-                for (int i = 0; i < 3; i++)
-                    a.Circle(new Point(x, Band * (i + .5) - Radius * WaveStroke.Get(b, i) / sequence.Limit),
-                        3.4, ink.Panel, ink.Colors[i == 2 ? 3 : i], 1.7);
+                if ((sequence.Hidden & (1<<i)) != 0) continue;
+                string color = (sequence.Muted & (1<<i)) != 0 ? ink.Muted : ink.Colors[i];
+                double value = WaveStroke.Get(b,i);
+                a.Text(new Point(ActualWidth-44,Band*(i+.5)),sequence.Amplitude(value),12.5,color);
+                if (stroke==null)
+                    a.Circle(new Point(x,Band*(i+.5)-Radius*value/range),3.4,ink.Panel,color,1.7);
             }
             using (var dc = Foreground.RenderOpen()) a.Draw(dc, cache);
         }
