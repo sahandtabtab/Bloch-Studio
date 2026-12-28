@@ -120,6 +120,64 @@ namespace Bloch
                 Check(active==loaded.Active.Run,"display toggle does not change physics");
             }
             Invalid(()=>new SpinRun(s,larmorHz:1e12));
+            DriveFigures();
+        }
+
+        static Figure DriveExample()
+        {
+            var s = Sequence.Inversion(true);
+            s.Drive=DriveModel.Linear;
+            var f = new Figure {Frame=new ReferenceFrame(false,1e6),Time=.91e-6,RunSeconds=5};
+            var l = new Layer {Name="Linear drive",ShowRwa=true,Forecast=true};
+            l.SetRun(new SpinRun(s,larmorHz:f.Frame.Hz));
+            f.Layers.Add(l);
+            f.Plots.AddRange(new[] { Channel.XYZ, Channel.RwaAngle });
+            return f;
+        }
+
+        static void DriveFigures()
+        {
+            var f=DriveExample();
+            var run=f.Active.Run;
+            var page=new ExportPage(f,false,true);
+            Check(page.Sphere.Marks.Any(m=>m.Dashed && m.Stroke==new Palette(f).Polar && m.Points.Length>3),
+                "RWA comparison overlay in exported artwork");
+            Check(page.Chart.Marks.Any(m=>m.Text=="RWA") && page.Cursor.Marks.Any(m=>m.Radius==3.7),
+                "angular deviation chart and playhead");
+            Project.WriteFile(Path.GetFullPath("out/Linear-drive.bloch"),stream=>Project.Save(f,stream));
+            Project.WriteFile(Path.GetFullPath("out/Linear-drive.png"),stream=>Export.Png(page,stream,760));
+            Project.WriteFile(Path.GetFullPath("out/Linear-drive.svg"),stream=>Export.Svg(page,stream,88));
+            Project.WriteFile(Path.GetFullPath("out/Linear-drive.pdf"),stream=>Export.Pdf(page,stream,88));
+            var shot = new Animation(f,320,new FramePlan(MovieFormat.Gif,.5,10),false,true);
+            Project.WriteFile(Path.GetFullPath("out/Linear-drive.gif"),stream=>shot.Write(stream,i=>{}));
+            var sample=shot.Sample(3);
+            Near(sample.Active.Run.RwaAngle(sample.Time),run.RwaAngle(sample.Time),"export RWA clock");
+            f.Frame=new ReferenceFrame(true,f.Frame.Hz);
+            Near(new ExportPage(f,false,true).Cursor.Marks.Single(m=>m.Radius==3.7).Points[0].Y,
+                page.Cursor.Marks.Single(m=>m.Radius==3.7).Points[0].Y,"angle invariant under a common lab rotation");
+            var lab=ReadControls(Editor.DataCsv(run,1,f.Frame));
+            Check(Enumerable.Range(0,lab.Count).All(i=>lab.At(i).Y==0),"no transverse Y from a lab X coil");
+            var pulse = Sequence.Inversion(false);
+            pulse.Drive = DriveModel.Linear;
+            var r = new SpinRun(pulse,larmorHz:20000);
+            var field = new ReferenceFrame(false,r.LarmorHz).Fields(pulse);
+            Near(field.At(0).X,2*pulse.XY,"linear field doubles calibrated amplitude");
+            Near(field.Sample(pulse.Duration/4,Sampling.Linear).Length,0,"linear field null");
+            var dense=Sequence.Example(1);
+            dense.Drive=DriveModel.Linear;
+            var clock=System.Diagnostics.Stopwatch.StartNew();
+            var one=new SpinRun(dense);
+            Console.WriteLine("1 ms linear drive at 10 MHz: {0} ms, {1} points",clock.ElapsedMilliseconds,one.Mean.Count);
+            Check(one.Mean.Count>60000 && one.Final(0).Z<-.99999,"default RF pulse remains usable at 10 MHz");
+            var full=new ReferenceFrame(true,1e7);
+            Check(full.Path(one.Mean,one.Value,true).Count<=Track.Limit,"dense lab simulation fits");
+            Check(new ReferenceFrame(false,1e7).Fields(dense).Count>150000,"resolve rotating counter-rotation");
+            var e=EchoFigure();
+            e.Active.SetRun(new SpinRun(Sequence.IdealEcho()));
+            e.WavePlacement=1;
+            var ideal=new ExportPage(e,false,true);
+            Check(ideal.Cursor.Marks.Any(m=>m.Text=="πₓ") && ideal.Chart.Marks.Any(m=>m.Text=="πₓ"),
+                "ideal event marked in program and field plots");
         }
 
         static V LabReferenceRotating(Sequence s, ReferenceFrame frame, int i)

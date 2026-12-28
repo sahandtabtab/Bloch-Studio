@@ -33,6 +33,20 @@ namespace Bloch
             Check(editor.Scene.Plots.Count == 0, "minimal default");
             SimulatorLayout();
             PulseLayouts();
+            var linear=new Editor(null,DriveExample());
+            Action<string> driveClick=name=>((Button)linear.Root.FindName(name)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            driveClick("Simulate");
+            driveClick("Analyze");
+            driveClick("SwitchPanel");
+            Capture(linear.Root,1400,910,"linear-editor");
+            Check(((TextBlock)linear.Root.FindName("RwaReadout")).Text.Contains("°"),"live RWA angle");
+            linear.Edit(f=>{f.Theme=3; f.Frame=new ReferenceFrame(true,1e6);});
+            Capture(linear.Root,980,620,"linear-compact");
+            driveClick("Analyze");
+            driveClick("SwitchPanel");
+            linear.Edit(f=>{f.Theme=0; f.Frame=new ReferenceFrame(false,1e7);
+                f.Active.SetRun(new SpinRun(Sequence.IdealEcho())); f.Seek(.00042);});
+            Capture(linear.Root,1400,880,"ideal-editor");
             var angles = (CheckBox)root.FindName("Angles");
             Check(!editor.Scene.Angles && angles.IsChecked == false, "angles are optional");
             angles.IsChecked = true;
@@ -207,7 +221,7 @@ namespace Bloch
             var t = editor.Scene.Time;
             var view = editor.Scene.View;
             click("Lab");
-            Check(editor.Scene.Frame.Lab && editor.Scene.Frame.Hz == 3000 && editor.Scene.Active.Run == run &&
+            Check(editor.Scene.Frame.Lab && editor.Scene.Frame.Hz == 1e7 && editor.Scene.Active.Run == run &&
                 editor.Scene.Time == t && editor.Scene.View.Equals(view) && !editor.Playing, "lab toggle preserves paused simulation");
             Capture(root, 1400, 880, "simulation-lab");
             click("Rotating");

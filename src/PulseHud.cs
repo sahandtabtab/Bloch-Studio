@@ -91,7 +91,7 @@ namespace Bloch
             Click("SingleMode", () => Modify(s => { s.Probe=-1; s.Sweep=Sweep.Single; }));
             Click("EnsembleMode", () => { if (Current.Sweep == Sweep.Single) ChooseEnsemble(true); else ChooseEnsemble(); });
             Click("ProbeMode", () => Modify(s => { s.Probe=0; s.Sweep=Sweep.Single; }));
-            Menu("Shapes",Sequence.Shapes,()=>-1,i=>Modify(s=>s.ApplyShape(i)));
+            Menu("Shapes",Sequence.Shapes,()=>-1,i=>Modify(s=>{s.IdealPi=false; s.ApplyShape(i);}));
             Click("Pick", () => { picking=!picking; Refresh(); });
             sphere.Pick = v => {
                 if (!Editing || !picking || computing) return false;
@@ -211,7 +211,7 @@ namespace Bloch
             if (waves.Step==0) waves.Step=.25*Math.Pow(10,Math.Floor(Math.Log10(s.Display(s.Limit))))*(s.Hertz ? Quantity.Turn : 1);
             Button("SnapStep").Content=s.Amplitude(waves.Step);
             double range=Math.Max(WavePicture.Range(s,layer.Pin),waves.Increment);
-            Text("WaveUnits").Text="Rotating   ·   ±"+s.Amplitude(range)+(s.Normalized ? " normalized" : "");
+            Text("WaveUnits").Text="Envelope   ·   ±"+s.Amplitude(range)+(s.Normalized ? " normalized" : "");
             Text("WaveStatus").Text=picking ? "Pick the initial spin on the sphere" : live ? "" : "Replay";
             Text("Match").Text=layer.Pin==null ? "" : "Pinned  ·  "+Quantity.Format(layer.Pin.Sequence.Duration,"s")+
                 "\n"+layer.Run.Compare(layer.Pin,Scene.Frame);

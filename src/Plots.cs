@@ -40,6 +40,7 @@ namespace Bloch
                 case Channel.Phi: return "φ · Azimuth";
                 case Channel.Separation: return "Vector separation";
                 case Channel.Angle: return "Angular deviation";
+                case Channel.RwaAngle: return "RWA · Angular deviation";
                 case Channel.Bx: return "X control · rad/s";
                 case Channel.By: return "Y control · rad/s";
                 case Channel.Bz: return "Z control · rad/s";
@@ -79,7 +80,7 @@ namespace Bloch
                 Chart.Path(new[] { new Point(), new Point(width, 0), new Point(width, height), new Point(0, height) },
                     null, 0, false, ink.Paper);
             double peak = Math.Max(1, visible.Select(l => l.Data.Peak).DefaultIfEmpty(1).Max());
-            left = (exporting ? 96 : 76) + (scene.Plots.Any(c => c.IsField()) ? 45 : peak >= 500 ? 25 : 0);
+            left = (exporting ? 96 : 76) + (scene.Plots.Any(c => c.IsField() || c == Channel.RwaAngle) ? 45 : peak >= 500 ? 25 : 0);
             span = Width - left - (exporting ? 40 : 32);
             double band = (height - (exporting ? 37 : 20)) / scene.Plots.Count;
             double gap = Math.Min(band * .20, exporting ? 14 : 10);
@@ -91,6 +92,7 @@ namespace Bloch
                 double high = c == Channel.Phi ? 360 : c == Channel.Theta || c == Channel.Angle ? 180 :
                     c == Channel.Separation ? peak * 2 : peak;
                 if (c.IsField()) high = FieldPeak(c);
+                if (c == Channel.RwaAngle) high = RwaPeak();
                 var row = new Row { Channel = c, Top = i * band + gap, Bottom = (i + 1) * band - gap,
                     Low = c < Channel.Length || c == Channel.XYZ || c.IsField() ? -high : 0, High = high };
                 rows.Add(row);
@@ -103,6 +105,12 @@ namespace Bloch
                 else if (c.IsField())
                 {
                     foreach (var l in visible) if (l.Run != null) FieldTrace(row, l);
+                }
+                else if (c == Channel.RwaAngle)
+                {
+                    foreach (var l in visible) if (errors.ContainsKey(l)) RwaTrace(row,l);
+                    if (!exporting && errors.Count == 0)
+                        Chart.Text(new Point(left+span/2,row.Y(high/2)),"Show a linear drive to compare",14,ink.Muted);
                 }
                 else if (row.Comparison)
                 {
@@ -134,6 +142,11 @@ namespace Bloch
                 Chart.Text(new Point(x - 3, y - dy), "b", font, ink.Ink, true);
                 Chart.Text(new Point(x + 6, y - dy + 4), row.Channel.ToString().Substring(1), font * .77, ink.Ink, true);
                 Chart.Text(new Point(x, y + dy), "rad/s", exporting ? 12 : 10, ink.Muted);
+            }
+            else if (row.Channel == Channel.RwaAngle)
+            {
+                Chart.Text(new Point(x,y-7),"α",font,ink.Polar,true);
+                Chart.Text(new Point(x,y+8),"RWA",exporting ? 13 : 11,ink.Polar);
             }
             else if (row.Channel == Channel.XYZ)
             {
@@ -169,8 +182,44 @@ namespace Bloch
                         !ink.Minimal && i == 1 ? ink.Tone(ink.Muted, .5) : ink.Rule, .9);
                 if (i == 1 && row.Bottom - row.Top < 39) continue;
                 Chart.Text(new Point((x + 18 + left) / 2, pos), v.ToString("G3", Numbers.Invariant) +
-                    (row.Channel.IsDirection() || row.Channel == Channel.Angle ? "°" : ""), exporting ? 14 : 12, ink.Muted);
+                    (row.Channel.IsDirection() || row.Channel == Channel.Angle || row.Channel == Channel.RwaAngle ? "°" : ""), exporting ? 14 : 12, ink.Muted);
             }
+        }
+
+        readonly Dictionary<Layer,double[]> errors = new Dictionary<Layer,double[]>();
+        double RwaPeak()
+        {
+            double peak = 0;
+            foreach (var l in visible)
+            {
+                if (l.Run == null || l.Run.Rwa == null) continue;
+                var values = errors[l] = new double[l.Data.Count];
+                for (int i=0;i<values.Length;i++)
+                {
+                    double v = values[i] = l.Run.RwaAngle(l.Data.Time(i));
+                    if (!double.IsNaN(v)) peak = Math.Max(peak,v);
+                }
+            }
+            if (peak < 1e-9) return 1;
+            double unit = Math.Pow(10,Math.Floor(Math.Log10(peak)));
+            return Math.Min(180,Math.Ceiling(peak/unit)*unit);
+        }
+
+        void RwaTrace(Row row, Layer layer)
+        {
+            var points = new List<Point>();
+            var values = errors[layer];
+            string color = ink.Colors[layer.VectorColor];
+            for (int i=0;i<values.Length;i++)
+            {
+                if (double.IsNaN(values[i]))
+                {
+                    Chart.Path(points,color,1.8);
+                    points.Clear();
+                }
+                else points.Add(new Point(X(layer.Offset+layer.Data.Time(i)),row.Y(values[i])));
+            }
+            Chart.Path(points,color,1.8);
         }
 
         static double Field(Channel channel, V value)
@@ -190,7 +239,7 @@ namespace Bloch
                     fields[layer] = data = scene.Frame.Fields(s);
                 for (int i = 0; i < data.Count; ++i)
                     max = Math.Max(max, Math.Abs(Field(c, data.At(i))));
-                if (s.Mode == Sampling.Hold && scene.Frame.Moving)
+                if (s.Mode == Sampling.Hold)
                     for (int i = 1; i < s.Input.Count; ++i)
                         max = Math.Max(max, Math.Abs(Field(c, scene.Frame.Field(s, s.Input.At(i - 1), s.Input.Time(i)))));
             }
@@ -222,6 +271,8 @@ namespace Bloch
                 }
             }
             Chart.Path(points, color, 1.8, layer.Stroke == Stroke.Dashed);
+            if (s.IdealPi && row.Channel == Channel.Bx)
+                WavePicture.Impulse(Chart,X(layer.Offset+s.Midpoint),row.Top,row.Bottom,ink.Polar);
         }
 
         // Linear XYZ can cross the origin between samples. For azimuth the
@@ -364,7 +415,12 @@ namespace Bloch
                                 art.Circle(new Point(X(stamp),row.Y(WaveStroke.Get(vector,k))),3.2,ink.Paper,ink.Colors[k],1.8);
                             continue;
                         }
-                        if (row.Channel.IsField())
+                        if (row.Channel == Channel.RwaAngle)
+                        {
+                            if (!errors.ContainsKey(layer)) continue;
+                            v = layer.Run.RwaAngle(layer.Local(time));
+                        }
+                        else if (row.Channel.IsField())
                         {
                             if (layer.Run == null) continue;
                             var s = layer.Run.Sequence;

@@ -83,7 +83,7 @@ namespace Bloch
             Click("Remove", () => Edit(f => {
                 f.Layers.RemoveAt(f.Selected);
                 f.Selected = Math.Min(f.Selected, f.Layers.Count - 1);
-                if (!f.Layers.Any(l => l.Run != null)) f.Plots.RemoveAll(c => c.IsField());
+                if (!f.Layers.Any(l => l.Run != null)) f.Plots.RemoveAll(c => c.IsField() || c == Channel.RwaAngle);
             }));
             Click("Loop", () => Edit(f => f.Loop = !f.Loop));
             Field("Duration", (f, text) => f.RunSeconds = Quantity.Read(text, "s"));
@@ -143,12 +143,15 @@ namespace Bloch
             menu.Items.Add(new Separator());
             foreach (var channel in Components.Concat(new[] {
                 Channel.XYZ, Channel.Length, Channel.Theta, Channel.Phi, Channel.Separation, Channel.Angle })
+                .Concat(Scene.Plots.Contains(Channel.RwaAngle) || Scene.Layers.Any(l => l.Run != null && l.Run.Rwa != null) ?
+                    new[] { Channel.RwaAngle } : new Channel[0])
                 .Concat(simulated ? Channels.Fields : new Channel[0]))
             {
                 if (channel == Channel.Bx) menu.Items.Add(new Separator());
                 var item = new MenuItem { Header = PlotLayout.Title(channel, Scene.Frame.Lab), IsCheckable = true, StaysOpenOnClick = true,
                     IsChecked = Scene.Plots.Contains(channel) };
                 if (channel.IsDirection()) item.FontFamily = Find<CheckBox>("Angles").FontFamily;
+                if (channel == Channel.RwaAngle) item.ToolTip = "Angle between each linear trajectory and its RWA prediction in degrees";
                 if (channel.IsComparison()) item.ToolTip = "Compare the first two visible trajectories";
                 if (channel.IsField()) item.ToolTip = Scene.Frame.Lab ?
                     "Nominal lab field in rad/s, including the longitudinal bias" :
@@ -200,7 +203,10 @@ namespace Bloch
             Text("FrameWarning").Text = frame.Nearby(Scene.Active.Run) ?
                 "Dense path · showing nearby turns. Increase playback duration to resolve fast motion." :
                 "Fast precession. Increase playback duration to resolve each turn.";
-            Text("FrameWarning").Visibility = Shown(frame.Moving && Scene.Duration * Math.Abs(frame.Hz) > Scene.PlaybackSeconds * 6);
+            var run = Scene.Active.Run;
+            bool fast = run != null && run.Sequence.Modulation(frame.Hz,frame.Lab)*run.Sequence.Duration > Scene.PlaybackSeconds * 6;
+            if (fast && !frame.Lab) Text("FrameWarning").Text = "Fast modulation. Increase playback duration to resolve the oscillations.";
+            Text("FrameWarning").Visibility = Shown(fast || (frame.Moving && Scene.Duration * Math.Abs(frame.Hz) > Scene.PlaybackSeconds * 6));
         }
 
         void Refresh()
@@ -314,6 +320,11 @@ namespace Bloch
             int displayUnit = Editing ? unit : Scene.Duration < .0001 ? 2 : Scene.Duration < .1 ? 1 : 0;
             Text("Time").Text = Editing || Scene.Layers.Any(item => item.Run != null) ?
                 "t = " + Numbers.Short(Scene.Time / Seconds[displayUnit]) + " " + Units[displayUnit] : "t = " + time + " s";
+            if (l.Run != null && l.Run.Rwa != null && Scene.Plots.Contains(Channel.RwaAngle))
+            {
+                double error = l.Run.RwaAngle(local);
+                Text("Index").Text += "\nRWA angle  " + (double.IsNaN(error) ? "undefined" : Numbers.Short(error)+"°");
+            }
             if (Scene.Plots.Any(c => c.IsComparison()))
             {
                 var pair = Scene.Layers.Where(x => x.Visible).Take(2).ToArray();
@@ -400,6 +411,13 @@ namespace Bloch
                 if (layer.Run != null && layer.Run.Sequence.Probe==0)
                     for (int i=0;i<3;i++) sample.Children.Add(new TextBlock {Text="+"+"ZXY"[i],
                         FontSize=14,Foreground=Palette.Brush(palette.Colors[(layer.Color+i)%6]),Margin=new Thickness(10,0,0,0)});
+                if (layer.ComparingRwa)
+                {
+                    var gold = Palette.Brush(palette.Polar);
+                    sample.Children.Add(new Line { X2=22, Y1=6, Y2=6, Stroke=gold, StrokeThickness=2,
+                        StrokeDashArray=new DoubleCollection { 3,2 }, Margin=new Thickness(13,0,5,0), VerticalAlignment=VerticalAlignment.Center });
+                    sample.Children.Add(new TextBlock { Text="RWA", FontSize=14, Foreground=gold });
+                }
                 if (layer.FieldArrow) sample.Children.Add(new TextBlock {Text="Field", FontSize=14,
                     Foreground=Palette.Brush(palette.Colors[layer.Color==4 ? 2 : 4]),Margin=new Thickness(12,0,0,0)});
                 var legendButton = new Button { Content = sample, Padding = new Thickness(10, 3, 10, 3), ToolTip = layer.Name };

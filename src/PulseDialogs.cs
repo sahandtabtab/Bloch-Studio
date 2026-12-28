@@ -9,6 +9,49 @@ namespace Bloch
 {
     sealed partial class Editor
     {
+        static readonly string[] DriveNames = { "Circular", "Linear", "RWA" };
+
+        void DriveSettings()
+        {
+            var s = Current.Copy();
+            var form = new Form(window,Root,"Drive settings","Apply",492);
+            form.Note("X and Y are carrier quadratures. A linear coil applies twice the X projection in the lab. The RWA keeps only the co-rotating part.");
+            var compare = new CheckBox { IsChecked = Scene.Active.ShowRwa, Content = "Show dashed RWA trajectory",
+                Margin = new Thickness(0,3,0,6), ToolTip = "Compare the primary trajectory or ensemble mean at the same physical time." };
+            form.Choice("Drive model", new[] { "Circularly polarized", "Linearly polarized", "Linear · RWA only" },
+                (int)s.Drive, i => { s.Drive = (DriveModel)i; compare.IsEnabled = i == (int)DriveModel.Linear; });
+            double hz = Scene.Frame.Hz;
+            var larmor = form.Row(ReferenceFrame.FrequencyLabel,new TextBox { Text = Numbers.Exact(hz) });
+            var lockCarrier = form.Check("Carrier follows the Larmor frequency",s.Resonant);
+            var carrier = form.Row("ωc/(2π) (Hz)",new TextBox { Text = Numbers.Exact(s.Resonant ? hz : s.CarrierHz),
+                IsEnabled = !s.Resonant });
+            string custom = carrier.Text;
+            lockCarrier.Click += delegate {
+                carrier.IsEnabled = lockCarrier.IsChecked != true;
+                if (!carrier.IsEnabled) custom = carrier.Text;
+                carrier.Text = carrier.IsEnabled ? custom : larmor.Text;
+            };
+            larmor.TextChanged += delegate { if (!carrier.IsEnabled) carrier.Text = larmor.Text; };
+            var phase = form.Row("Phase (°)",new TextBox { Text = Numbers.Exact(s.PhaseDegrees),
+                ToolTip = "Carrier phase at source time zero. Positive angles rotate +X toward −Y." });
+            form.Note("Enter Hz, kHz or MHz. The Larmor frequency is shared by all layers and pins. Static and ensemble offsets add to the spin frequency.");
+            compare.IsEnabled = s.Drive == DriveModel.Linear;
+            form.Add(compare);
+            var ideal = form.Check("Ideal (π)ₓ at the midpoint",s.IdealPi);
+            ideal.ToolTip = "Instantaneous rotation around rotating X, independent of gain and offset, in addition to the drawn fields.";
+            form.Choice("Accuracy",new[] { "Automatic", "High", "Very high" },(int)s.Accuracy,i => s.Accuracy = (Integration)i);
+            form.Note("Higher accuracy takes smaller integration steps. Display frame and playback duration are independent of integration.");
+            if (!form.Accept(() => {
+                hz = Numbers.Range(Quantity.Read(larmor.Text,"Hz"),-1e12,1e12,ReferenceFrame.FrequencyLabel);
+                s.Resonant = lockCarrier.IsChecked == true;
+                if (!s.Resonant) s.CarrierHz = Quantity.Read(carrier.Text,"Hz");
+                s.PhaseDegrees = Numbers.Read(phase.Text.Trim().TrimEnd('°'),"Phase");
+                s.IdealPi = ideal.IsChecked == true;
+                s.Validate();
+            })) return;
+            Submit(s,false,null,hz,compare.IsEnabled && compare.IsChecked == true);
+        }
+
         void SnapPicker()
         {
             var s=Current;
@@ -86,7 +129,7 @@ namespace Bloch
         void PulseGuide()
         {
             var form=new Form(window,Root,"Pulse guide","Done",550,true);
-            form.Note("Draw along a row to change a rotating-frame field. Right-drag to seek. Click a row and use ← → to choose a sample, ↑ ↓ to adjust it or Delete to zero it. Esc cancels a stroke. Use Snap to set repeatable heights.");
+            form.Note("Draw along a row to edit a control envelope. Right-drag to seek. Click a row and use ← → to choose a sample, ↑ ↓ to adjust it or Delete to zero it. Esc cancels a stroke. Use Snap to set repeatable heights.");
             form.Note("The solid trail follows the spin. The pale continuation ends at the predicted ring. Pin waveform keeps a dashed reference at the same fraction of pulse duration, even if the physical lengths differ. Replay recalls the last completed pass. F toggles focus.");
             var equation=new TextBlock {FontFamily=new System.Windows.Media.FontFamily("Cambria Math"),
                 Margin=new Thickness(0,3,0,7)};
@@ -103,7 +146,8 @@ namespace Bloch
             form.Add(equation);
             form.Note("H/ℏ = −b·σ/2,     dM/dt = M × b\nA positive X drive carries +Z toward +Y. Legacy projects can reverse this sign. A normalized height of 1 with Ωx/(2π) = 10 kHz inverts a resonant spin in 50 µs. Try the inversion presets.");
             form.Note("Length is physical time. Duration beside playback is viewing time. Type 2 ms, 50 us or 1 MHz. A bare number uses the displayed unit. Clear Show to hide a trace. Clear Drive to mute a control without erasing it. Static detuning still acts.");
-            form.Note("Lab shows circular polarization. Mlab = Rz(−ω₀t) Mrot. For the default sign the lab field includes +ω₀ along Z. Enter ω₀/(2π) in Hz. High frequencies show only nearby turns. Slow playback to resolve them.");
+            form.Note("Drive settings selects circular polarization, a linear X coil or its rotating-wave approximation (RWA). Compare a linear drive to the dashed RWA path and plot the angular deviation. The gold πₓ mark is an instantaneous midpoint flip in rotating coordinates.");
+            form.Note("Lab shows Mlab = Rz(−ω₀t) Mrot. Set ω₀/(2π) in Hz. A fixed carrier can differ from the Larmor frequency. High frequencies show nearby turns. Increase playback duration to resolve them.");
             form.Note("Pick a direction on the visible hemisphere. Angles preserve nonzero length. Each probe tests the same pulse on a different input. State match is squared overlap of pure final states. Gate match is |Tr(V†U)|/2. Analysis gives U(t), z probabilities and pure-state amplitudes.");
             form.Note("Ensemble gain multiplies X and Y, optionally Z. The offset is fixed per spin. Select Inspect member to follow one spin, or hover over the response plot to read its final values. The library stores only simulation layers beside the executable.");
             form.Accept(()=>{});

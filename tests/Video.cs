@@ -64,6 +64,9 @@ namespace Bloch
                 new Animation(pulse,640,sampler,false,placement==1).WriteFile(path,i=>count=i);
                 CheckMovie(path,sampler,count);
             }
+            path = Path.GetFullPath("out/Linear-drive.mp4");
+            new Animation(DriveExample(),640,sampler,false,true).WriteFile(path,i=>count=i);
+            CheckMovie(path,sampler,count);
             path = Path.GetFullPath("out/Lab-frame.mp4");
             new Animation(LabExample(), 720, plan, false, true).WriteFile(path, i => count = i);
             CheckMovie(path, plan, count);

@@ -204,7 +204,7 @@ namespace Bloch
             bool ensemble=run.Members.Length>1;
             bool old=run.Sequence.PositiveHamiltonian;
             Text("Equations").Text="H/ℏ = "+(old ? "+" : "−")+"b · σ / 2       dM/dt = "+(old ? "b × M" : "M × b");
-            Text("FieldLabel").Text=(figure.Frame.Lab ? "Lab field · circular drive" : "Rotating field")+
+            Text("FieldLabel").Text=(figure.Frame.Lab ? "Lab field" : "Rotating field")+" · "+DriveNames[(int)run.Sequence.Drive]+
                 (ensemble && figure.Active.Member<0 ? " · nominal" : "");
             for (int k=0;k<3;k++)
                 fieldValues[k].Foreground=stateValues[k].Foreground=Palette.Brush(palette.Colors[k]);
@@ -253,6 +253,13 @@ namespace Bloch
                 "    Offset "+Quantity.Hz(r.Members[j].Y)) : "";
             bool pure=SpinRun.Pure(s.StartVector) && (!ensemble || j>=0);
             bool physical=s.StartVector.Length<=1+1e-8;
+            Text("RwaReadout").Visibility=Shown(r.Rwa!=null);
+            if (r.Rwa!=null)
+            {
+                double error = r.RwaAngle(t);
+                Text("RwaReadout").Text=(ensemble ? "Mean vs RWA   " : "Angle to RWA   ")+
+                    (double.IsNaN(error) ? "undefined" : Numbers.Short(error)+"°");
+            }
             Text("Probabilities").Visibility=Shown(physical);
             if (physical) Text("Probabilities").Text="P(0)   "+SpinRun.Percent((1+v.Z)/2)+"       P(1)   "+SpinRun.Percent((1-v.Z)/2);
             Text("Amplitudes").Visibility=Shown(pure);

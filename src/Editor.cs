@@ -109,6 +109,8 @@ namespace Bloch
             if (draftBeforeReplay != null) return;
             var next = Scene.Copy();
             change(next);
+            if (!next.Layers.Any(l => l.Run != null && l.Run.Rwa != null))
+                next.Plots.Remove(Channel.RwaAngle);
             if (next.Time < next.Start || next.Time > next.End) next.Seek(next.Time);
             // A view edit (including a menu or visibility toggle) can make a
             // previously hidden high-frequency curve too dense to render.

@@ -13,7 +13,8 @@ namespace Bloch
     sealed partial class Editor
     {
         static readonly string[] ToolNames = { "Draw", "Line", "Pulse", "Point", "Erase", "Scrub" };
-        static readonly string[] Presets = { "Blank", "X inversion", "Fan out", "Spin echo", "10 kHz inversion · 50 µs", "15 turns · raised cosine" };
+        static readonly string[] Presets = { "Blank", "(π)ₓ pulse", "Fan out", "Spin echo · Ideal",
+            "Spin echo · Finite", "10 kHz inversion", "Raised cosine" };
         static readonly string[] Units = { "s", "ms", "µs", "ns" };
         static readonly double[] Seconds = { 1, .001, 1e-6, 1e-9 };
         static readonly string[] InputUnits = { "Normalized", "Absolute · rad/s", "Direct · Hz" };
@@ -53,7 +54,7 @@ namespace Bloch
                         {
                             f.Layers.Clear(); f.Keys.Clear(); f.Demo = false; f.Ease = true;
                             if (recovered != null) f.Frame = recovered.Frame;
-                            else if (!f.Frame.Lab && f.Frame.Hz == 1) f.Frame = new ReferenceFrame(false, 3000);
+                            else if (!f.Frame.Lab && f.Frame.Hz == 1) f.Frame = new ReferenceFrame(false, ReferenceFrame.DefaultHz);
                         }
                         f.Selected = f.Layers.Count;
                         f.Layers.Add(layer);
@@ -125,12 +126,15 @@ namespace Bloch
             };
             if (window != null) window.Closed += delegate { if (pending != null) pending.Cancel(); };
             Click("Simulate", SetMode);
+            Click("DriveSettings", DriveSettings);
             Click("EditControls", SetMode);
             Click("SwitchPanel", () => { curves = !curves; Refresh(); });
             Menu("Presets", Presets, () => -1, i => {
                 curves = true;
-                Sequence s = i < 4 ? Sequence.Example(i) : Sequence.Inversion(i == 5);
-                Submit(s,false,i == 3 ? .00038 : s.Duration/2,i >= 4 ? (double?)1e7 : null);
+                Sequence s = i < 3 ? Sequence.Example(i) : i == 3 ? Sequence.IdealEcho() :
+                    i == 4 ? Sequence.Example(3) : Sequence.Inversion(i == 6);
+                Submit(s,false,i == 3 || i == 4 ? .00038 : s.Duration/2,
+                    Scene.Layers.Count == 1 ? (double?)ReferenceFrame.DefaultHz : null, false);
             });
             Menu("ClockUnit", Units, () => unit, i => { unit = i; Refresh(); });
             Menu("WaveTool", ToolNames, () => (int)waves.Tool, i => { waves.Tool = (PenTool)i; Refresh(); });
@@ -193,10 +197,11 @@ namespace Bloch
         }
 
         // A preview never enters Scene, the undo stack, a saved project or an export.
-        void Submit(Sequence s, bool preview, double? at, double? frequency = null)
+        void Submit(Sequence s, bool preview, double? at, double? frequency = null, bool? showRwa = null)
         {
             if (computing || (preview && pending != null)) return;
             var previous = Scene.Active.Run;
+            double hz = frequency ?? Scene.Frame.Hz;
             int layerIndex = Scene.Selected;
             int inspecting = Scene.Active.Inspect;
             if (pending != null) pending.Cancel();
@@ -234,7 +239,8 @@ namespace Bloch
                     var l = f.Active;
                     double u = (l.Local(f.Time) - l.Data.Start) / previous.Sequence.Duration;
                     l.SetRun(run);
-                    if (frequency.HasValue && f.Layers.Count==1) f.Frame = new ReferenceFrame(f.Frame.Lab,frequency.Value);
+                    if (frequency.HasValue) f.Frame = new ReferenceFrame(f.Frame.Lab,hz);
+                    if (showRwa.HasValue) l.ShowRwa = showRwa.Value;
                     if (s.Duration != previous.Sequence.Duration) unit = TimeUnit(s.Duration);
                     if (s.Sweep != previous.Sequence.Sweep)
                         l.Gradient = s.Sweep == Sweep.Rabi ? Gradient.Amplitude : Gradient.Offset;
@@ -246,12 +252,12 @@ namespace Bloch
             Action compute = () => {
                 SpinRun run = null;
                 Exception failure = null;
-                try { run = new SpinRun(s, previous, preview, job.Token, inspecting); }
+                try { run = new SpinRun(s, previous, preview, job.Token, inspecting, hz); }
                 catch (Exception ex) { failure = ex; }
                 if (Root.Dispatcher.CheckAccess()) finish(run, failure);
                 else Root.Dispatcher.BeginInvoke(new Action(() => finish(run, failure)));
             };
-            if (window == null || (!preview && s.Input.Count <= 2000 && s.Sweep == Sweep.Single)) compute();
+            if (window == null || (!preview && !s.FrequencyDependent && s.Input.Count <= 2000 && s.Sweep == Sweep.Single)) compute();
             else Task.Run(compute);
         }
 
@@ -293,10 +299,11 @@ namespace Bloch
             Ui.ButtonText(Button("EditControls"), "Simulate", "Edit controls");
             RefreshPulseTools();
             waves.Set(ShowWaves ? Scene : null, Seconds[unit], Units[unit]);
-            waves.ToolTip = Scene.Frame.Lab ? "Edit the rotating-frame controls. The sphere and field plots show the lab frame." : null;
+            waves.ToolTip = "Edit the carrier quadratures and Z envelope. Field plots show the applied field in the selected frame.";
             if (!Editing) return;
             SpinRun run = Scene.Active.Run;
             var s = run.Sequence;
+            Button("DriveSettings").Content = "Drive settings  ·  " + DriveNames[(int)s.Drive] + (s.IdealPi ? " + πₓ" : "") + "…";
             Ui.SelectText(Button("Presets"), "Presets");
             Ui.SelectText(Button("ClockUnit"), Units[unit]);
             Ui.SelectText(Button("ControlMode"), Between[(int)s.Mode]);

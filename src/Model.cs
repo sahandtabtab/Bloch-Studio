@@ -143,7 +143,7 @@ namespace Bloch
             {
                 Func<double,V> sample = null;
                 if (refine) sample = t => Run == null ? Data.Sample(t, Sampling.Linear) : Run.Value(t);
-                labPath = frame.Path(Data, sample);
+                labPath = frame.Path(Data, sample, Run != null);
                 pathSource = Data;
                 pathHz = frame.Hz;
                 refined = refine;
@@ -283,10 +283,12 @@ namespace Bloch
                     throw new InvalidDataException("Recalculate the drive at the selected Larmor frequency.");
                 // Even an extremely fast carrier can be inspected at a single
                 // timestamp. Only curves need a grid resolving the whole run.
-                if (!Frame.Moving || !layer.Visible) continue;
+                if (!layer.Visible) continue;
+                if (layer.Run != null && Plots.Any(c => c.IsField())) Frame.CheckFields(layer.Run.Sequence);
+                if (!Frame.Moving) continue;
                 if (layer.Sampling == Sampling.Linear && layer.Stroke != Stroke.Points &&
-                    ((layer.Trail != Trail.None && !Frame.Nearby(layer.Run)) || Plots.Any(c => !c.IsField()))) Frame.CheckGrid(layer.Data);
-                if (layer.Run != null && Plots.Any(c => c.IsField())) Frame.CheckGrid(layer.Run.Sequence.Input);
+                    ((layer.Trail != Trail.None && !Frame.Nearby(layer.Run)) || Plots.Any(c => !c.IsField() && c != Channel.RwaAngle)))
+                    Frame.CheckGrid(layer.Data,layer.Run != null);
             }
             if (Plots.Distinct().Count() != Plots.Count || Plots.Any(c => !Enum.IsDefined(typeof(Channel), c)))
                 throw new InvalidDataException("Choose each plot at most once.");

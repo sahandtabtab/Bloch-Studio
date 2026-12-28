@@ -321,6 +321,7 @@ namespace Bloch
                 if (figure.Active.Pin != null)
                     WavePicture.Curve(a,ink,figure.Active.Pin.Sequence,sequence,k,LeftEdge,Span,y0,Radius/range,true,color,1.3);
                 a.Path(points, color, 1.8);
+                if (k==0 && sequence.IdealPi) WavePicture.Impulse(a,X(sequence.Midpoint),0,Band,ink.Polar);
             }
             using (var dc = Paper.RenderOpen()) a.Draw(dc, cache);
         }

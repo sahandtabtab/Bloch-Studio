@@ -45,6 +45,16 @@ namespace Bloch
             ((Button)editor.Root.FindName("Simulate")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             ((Button)editor.Root.FindName("Analyze")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             LiveRun(editor,"Live 15-turn pulse and analysis");
+            var drive=DriveExample();
+            editor.Edit(f=> { f.Layers=drive.Layers; f.Frame=drive.Frame; f.Plots=drive.Plots; });
+            LiveRun(editor,"Linear drive with RWA comparison");
+            editor.Edit(f=>{
+                var s=Sequence.Example(1);
+                s.Drive=DriveModel.Linear;
+                f.Active.SetRun(new SpinRun(s));
+                f.Frame=new ReferenceFrame(false,1e7);
+            });
+            LiveRun(editor,"1 ms linear drive at 10 MHz");
             window.Hide();
         }
 

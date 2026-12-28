@@ -209,6 +209,7 @@ namespace Bloch
             var fps = new TextBox { IsEnabled = snapshot.Duration > 0 };
             var seconds = new TextBox { Text = Numbers.Exact(snapshot.PlaybackSeconds), IsEnabled = snapshot.Duration > 0 };
             bool lab = snapshot.Frame.Lab;
+            double originalHz = snapshot.Frame.Hz;
             var frequency = new TextBox { Text = Numbers.Exact(snapshot.Frame.Hz),
                 ToolTip = "Larmor frequency in Hz for this export only" };
             var interpolate = new CheckBox { Content = "Interpolate XYZ between samples", IsChecked = true,
@@ -250,8 +251,12 @@ namespace Bloch
                     info.Text = plan.Count + (plan.Count == 1 ? " frame" : " frames") + "  ·  " +
                         Numbers.Short(plan.Seconds) + " s  ·  " + Numbers.Short(plan.Rate) + " fps";
                     if (format == 3) info.Text += snapshot.Loop ? "  ·  Loop" : "  ·  Play once";
-                    if (lab && snapshot.Duration * Math.Abs(Quantity.Read(frequency.Text, "Hz")) * 8 > plan.Count)
+                    double hz = lab ? Quantity.Read(frequency.Text, "Hz") : originalHz;
+                    if (lab && snapshot.Duration * Math.Abs(hz) * 8 > plan.Count)
                         info.Text += "\nFewer than 8 frames per Larmor turn. Increase duration or fps to avoid apparent slow or reversed motion.";
+                    else if (snapshot.Layers.Any(l => l.Visible && l.Run!=null &&
+                        snapshot.Duration*l.Run.Sequence.Modulation(hz,lab)*8 > plan.Count))
+                        info.Text += "\nFast drive modulation. Increase duration or fps to resolve the oscillations.";
                 }
                 catch (InvalidDataException ex) { info.Text = ex.Message; }
             };
@@ -297,7 +302,9 @@ namespace Bloch
                 controls.Click += delegate { describe(); };
                 form.Choice("Waveforms", new[] { "Off", "Below figure", "Corner inset" }, snapshot.WavePlacement,
                     i => { snapshot.WavePlacement = i; describe(); });
-                form.Note("Waveforms show the visible programmed rows of the selected simulation in rotating coordinates, including any pin.");
+                form.Note("Waveforms show the programmed envelopes, including any pin. Control plots show the applied field.");
+                if (snapshot.Layers.Any(l => l.Run != null && l.Run.Sequence.FrequencyDependent))
+                    form.Note("A Larmor frequency override recalculates affected drives for this export.");
             }
             transparent = form.Check("Transparent background", false);
             form.Add(interpolate);
@@ -308,13 +315,15 @@ namespace Bloch
             Animation animation = null;
             if (!form.Accept(() => {
                 updatePlots();
-                snapshot.Frame = new ReferenceFrame(lab, lab ? Quantity.Read(frequency.Text, "Hz") : Scene.Frame.Hz);
+                snapshot.Frame = new ReferenceFrame(lab, lab ? Quantity.Read(frequency.Text, "Hz") : originalHz);
                 snapshot.SyncDrives();
                 if (snapshot.WavePlacement != 0 && WavePicture.Source(snapshot).Run.Sequence.Hidden == 7)
                     throw new InvalidDataException("Show at least one waveform or set Waveforms to Off.");
                 snapshot.Validate();
                 if (snapshot.Plots.Any(c => c.IsField()) && !snapshot.Layers.Any(l => l.Visible && l.Run != null))
                     throw new InvalidDataException("Show a simulated trajectory to export its controls.");
+                if (snapshot.Plots.Contains(Channel.RwaAngle) && !snapshot.Layers.Any(l => l.Visible && l.Run != null && l.Run.Rwa != null))
+                    throw new InvalidDataException("Show a linear drive to export the RWA deviation.");
                 if (snapshot.Plots.Any(c => c.IsComparison())
                     && snapshot.Layers.Count(l => l.Visible) < 2)
                     throw new InvalidDataException("Show two trajectories to export comparison plots.");

@@ -308,12 +308,12 @@
           <TextBlock Text="F R A M E" Style="{StaticResource Caption}" Margin="0,13,0,6"/>
           <UniformGrid Columns="2">
             <Button x:Name="Rotating" Content="Rotating" FontSize="15" Padding="1,5" Margin="0,0,2,0"
-                    AutomationProperties.Name="Rotating frame" ToolTip="View the original trajectories and rotating-frame controls"/>
+                    AutomationProperties.Name="Rotating frame" ToolTip="View trajectories and applied fields in the Larmor frame"/>
             <Button x:Name="Lab" Content="Lab" FontSize="15" Padding="1,5" Margin="2,0,0,0"
                     AutomationProperties.Name="Lab frame" ToolTip="Rotate all trajectories about Z at their physical timestamps"/>
           </UniformGrid>
           <DockPanel x:Name="FrequencyRow" Margin="0,6,0,0" TextElement.FontFamily="Cambria"
-                     ToolTip="Larmor frequency in Hz · The frames coincide at source time zero. Positive values turn +X toward −Y.">
+                     ToolTip="Shared Larmor frequency · Changes the evolution of linear and fixed-carrier drives. Positive values turn +X toward −Y.">
             <TextBlock Text="ω₀/(2π)" VerticalAlignment="Center" Margin="0,0,6,0"/>
             <TextBox x:Name="LarmorHz" FontSize="15" Padding="4,4" AutomationProperties.Name="Larmor frequency in Hz"/>
           </DockPanel>
@@ -466,6 +466,8 @@
               <CheckBox x:Name="Inspect" Content="Inspect member"/>
             </DockPanel>
           </StackPanel>
+          <Button x:Name="DriveSettings" Margin="0,6,0,2" FontSize="15" Padding="6,5"
+                  ToolTip="Drive settings · polarization, Larmor and carrier frequencies, phase, RWA comparison and integration accuracy"/>
           <StackPanel x:Name="EditPane">
             <StackPanel x:Name="InitialPane">
               <DockPanel Margin="0,6,0,2">
@@ -565,6 +567,7 @@
             <TextBlock x:Name="StateLabel" Margin="0,6,0,2" TextWrapping="Wrap" FontFamily="Cambria" FontSize="14"/>
             <UniformGrid Columns="3" x:Name="Magnetization"/>
             <Grid x:Name="History" Height="112" Margin="0,6,0,0"/>
+            <TextBlock x:Name="RwaReadout" Margin="0,6,0,2" TextWrapping="Wrap" FontFamily="Cambria" FontSize="14" Foreground="{DynamicResource Gold}"/>
             <TextBlock x:Name="EnsembleData" Margin="0,6,0,2" TextWrapping="Wrap" FontFamily="Cambria" FontSize="14"/>
             <TextBlock x:Name="Probabilities" Margin="0,6,0,2" TextWrapping="Wrap" FontFamily="Cambria" FontSize="14"/>
             <TextBlock x:Name="Amplitudes" Margin="0,6,0,2" TextWrapping="Wrap" FontFamily="Cambria" FontSize="14"/>

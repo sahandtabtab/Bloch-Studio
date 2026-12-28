@@ -95,6 +95,30 @@ namespace Bloch
                     Check(fields.Children.OfType<CheckBox>().Last().IsChecked == true, "interpolate by default");
                     content.UpdateLayout();
                 }
+                if (title == "Drive settings")
+                {
+                    var panel = (StackPanel)((ScrollViewer)content).Content;
+                    var fields = (StackPanel)panel.Children[1];
+                    var rows = fields.Children.OfType<DockPanel>().ToArray();
+                    var toggles = fields.Children.OfType<CheckBox>().ToArray();
+                    var selector = (Button)rows[0].Children[1];
+                    var larmor = (TextBox)rows[1].Children[1];
+                    var carrier = (TextBox)rows[2].Children[1];
+                    Check(!toggles[1].IsEnabled && !carrier.IsEnabled,"resonant circular controls");
+                    selector.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    var menu = selector.ContextMenu;
+                    menu.IsOpen = false;
+                    ((MenuItem)menu.Items[1]).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                    larmor.Text="1 MHz";
+                    Check(toggles[1].IsEnabled && carrier.Text==larmor.Text,"linear comparison with locked carrier");
+                    toggles[0].IsChecked=false;
+                    toggles[0].RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+                    Check(carrier.IsEnabled,"independent carrier");
+                    carrier.Text="1.1 MHz";
+                    ((TextBox)rows[3].Children[1]).Text="15°";
+                    toggles[1].IsChecked=true;
+                    content.UpdateLayout();
+                }
                 if (title == "Spin ensemble")
                 {
                     var panel = (StackPanel)((ScrollViewer)content).Content;
@@ -273,7 +297,7 @@ namespace Bloch
                 popup.IsOpen = false;
                 ((MenuItem)popup.Items[i]).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             };
-            choose("Presets", 3);
+            choose("Presets", 4);
             PlayFor(450);
             Check(editor.Scene.Active.Run.Members.Length == 41, "background ensemble completes");
             var original = editor.Scene.Active.Run;
@@ -314,7 +338,7 @@ namespace Bloch
             Check(editor.Scene.Plots.SequenceEqual(Channels.Fields), "quick selection for control plots");
             click("SwitchPanel");
             double previousHz = editor.Scene.Frame.Hz;
-            choose("Presets",4);
+            choose("Presets",5);
             PlayFor(450);
             Check(editor.Scene.Active.Run.Sequence.Duration==50e-6,"fast preset");
             Check(editor.Scene.Frame.Hz==previousHz,"short preset preserves shared carrier on overlays");
@@ -362,8 +386,36 @@ namespace Bloch
             Check(editor.Scene.Active.Run.Sequence.Hertz && !editor.Scene.Active.Run.Sequence.Normalized,"switch to Hz");
             choose("Shapes",1);
             Near(editor.Scene.Active.Run.Final(0).Z,-1,"apply raised cosine via UI");
-            choose("Presets",5);
+            choose("Presets",6);
             Check(editor.Scene.Frame.Hz==1e7,"one-layer preset adjusts frequency");
+            var beforeDrive=editor.Scene.Active.Run;
+            DialogCheck(owner,"Drive settings","drive-settings",true);
+            click("DriveSettings");
+            PlayFor(500);
+            var linear=editor.Scene.Active.Run;
+            Check(editor.Scene.Frame.Hz==1e6 && linear.Sequence.Drive==DriveModel.Linear &&
+                linear.Sequence.CarrierHz==1.1e6 && linear.Sequence.PhaseDegrees==15 && editor.Scene.Active.ComparingRwa,
+                "activate full linear drive and dashed reference");
+            click("Plots");
+            var options=((Button)editor.Root.FindName("Plots")).ContextMenu;
+            options.IsOpen=false;
+            var angle=options.Items.OfType<MenuItem>().Single(m=>m.Header.ToString().Contains("RWA"));
+            angle.IsChecked=true;
+            angle.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            Check(editor.Scene.Plots.Contains(Channel.RwaAngle),"select RWA plot");
+            click("Lab");
+            Check(editor.Scene.Active.Run==linear && editor.Scene.Frame.Lab,"display frame independent of model");
+            type("LarmorHz","1.2 MHz");
+            Check(editor.Scene.Active.Run!=linear && editor.Scene.Active.Run.LarmorHz==1.2e6,
+                "frame panel recalculates physics when needed");
+            for (int undo=0;undo<4;undo++) click("Undo");
+            Check(editor.Scene.Active.Run==beforeDrive && editor.Scene.Frame.Hz==1e7 && !editor.Scene.Active.ShowRwa,
+                "undo restores waveform, drive and Larmor together");
+            choose("Presets",3);
+            PlayFor(450);
+            Check(editor.Scene.Active.Run.Sequence.IdealPi && editor.Scene.Active.Run.Value(.001).X>.9999999,
+                "ideal spin echo preset");
+            click("Undo");
             DialogCheck(owner,"Samples and transforms","sample-editor",false);
             click("Samples");
             DialogCheck(owner,"Pulse guide","pulse-guide",false);

@@ -47,17 +47,20 @@ namespace Bloch
 
         public V Field(Sequence sequence, V input, double t)
         {
-            var b = At(sequence.Calibrate(input), t);
-            // For +b·σ/2 the same physical change of basis requires the opposite bias.
-            if (Lab) b.Z += (sequence.PositiveHamiltonian ? -1 : 1) * 2 * Math.PI * Hz;
-            return b;
+            return sequence.Driven(sequence.Calibrate(input), t, Hz, Lab);
+        }
+
+        public void CheckFields(Sequence sequence)
+        {
+            Density(sequence.Input, sequence.Modulation(Hz, Lab), true);
         }
 
         public Track Fields(Sequence sequence)
         {
             var frame = this;
-            var calibrated = Sequence.Transform(sequence.Input, v => frame.Field(sequence, v, 0));
-            return Path(calibrated, t => calibrated.Sample(t, sequence.Mode));
+            double rate = sequence.Modulation(Hz, Lab);
+            return Grid(sequence.Input, rate, Density(sequence.Input,rate,true),
+                (v,t) => frame.Field(sequence,v,t), t => sequence.Input.Sample(t, sequence.Mode));
         }
 
         // The integration and import grids can both be much slower than precession.
@@ -69,51 +72,64 @@ namespace Bloch
         }
 
         const int PerTurn = 64;
-        int Steps(double dt)
+        static int Steps(double dt, double hz, int density)
         {
-            return (int)Math.Max(1, Math.Ceiling(Math.Abs(Hz) * dt * PerTurn));
+            return (int)Math.Max(1, Math.Ceiling(hz * dt * density - 1e-9));
         }
 
-        public void CheckGrid(Track source)
+        public void CheckGrid(Track source, bool simulation = false)
         {
-            if (!Moving || source.Count == 1) return;
-            // At large absolute timestamps adjacent phase samples can round to the same double.
-            if (Math.Abs(Hz) * Math.Max(Math.Abs(source.Start), Math.Abs(source.End)) > 1e13)
-                throw new InvalidDataException("Lab phase loses time precision. Use source timestamps closer to zero.");
-            double turns = Math.Abs(Hz) * (source.End - source.Start);
-            if (turns * PerTurn <= Track.Limit - source.Count) return;
-            if (turns * PerTurn < Track.Limit)
+            if (Moving) Density(source,Math.Abs(Hz),simulation);
+        }
+
+        // Keep measured curves at their usual resolution. For dense simulation
+        // plots, spend the available samples on the full interval, retaining
+        // every solver knot and at least eight points per modulation cycle.
+        static int Density(Track source, double hz, bool simulation)
+        {
+            if (hz == 0 || source.Count == 1) return 0;
+            if (hz * Math.Max(Math.Abs(source.Start), Math.Abs(source.End)) > 1e13)
+                throw new InvalidDataException("Phase loses time precision. Use source timestamps closer to zero.");
+            double turns = hz * (source.End - source.Start);
+            for (int n = PerTurn; n >= (simulation ? 8 : PerTurn); n /= 2)
             {
+                if (turns*n <= Track.Limit - source.Count) return n;
+                if (turns*n >= Track.Limit) continue;
                 long count = 1;
-                for (int i = 1; i < source.Count; ++i)
-                    count += Steps(source.Time(i) - source.Time(i - 1));
-                if (count <= Track.Limit) return;
+                for (int i = 1; i < source.Count && count <= Track.Limit; ++i)
+                    count += Steps(source.Time(i) - source.Time(i - 1),hz,n);
+                if (count <= Track.Limit) return n;
             }
-            throw new InvalidDataException("The lab curve needs more than 250,000 points. Reduce the frequency or physical time span. To inspect exact vectors only, set Trail to Off and hide the plots.");
+            throw new InvalidDataException("This curve needs more than 250,000 points. Reduce the frequency or physical time span. To inspect exact vectors only, hide plots and turn off long trails.");
         }
 
-        public Track Path(Track source, Func<double,V> interpolate)
+        public Track Path(Track source, Func<double,V> interpolate, bool simulation = false)
         {
             if (!Moving) return source;
-            if (interpolate != null) CheckGrid(source);
+            int density = interpolate == null ? 0 : Density(source,Math.Abs(Hz),simulation);
+            return Grid(source,Math.Abs(Hz),density,At,interpolate);
+        }
+
+        static Track Grid(Track source, double hz, int density, Func<V,double,V> convert, Func<double,V> interpolate)
+        {
             var times = new List<double>(source.Count);
             var values = new List<V>(source.Count);
             for (int i = 0; i < source.Count; ++i)
             {
                 double end = source.Time(i);
-                if (i > 0 && interpolate != null)
+                if (i > 0 && density != 0)
                 {
                     double start = source.Time(i - 1);
-                    int n = Steps(end - start);
+                    int n = Steps(end - start,hz,density);
                     for (int j = 1; j < n; ++j)
                     {
                         double t = start + (end - start) * ((double)j / n);
                         times.Add(t);
-                        values.Add(At(interpolate(t), t));
+                        values.Add(convert(interpolate(t), t));
                     }
                 }
                 times.Add(end);
-                values.Add(At(source.At(i), end));
+                values.Add(convert(source.At(i), end));
             }
             return new Track(times, values);
         }
