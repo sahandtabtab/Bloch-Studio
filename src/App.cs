@@ -4,6 +4,7 @@ using System.Reflection;
 
 [assembly: AssemblyTitle("Bloch Studio")]
 [assembly: AssemblyProduct("Bloch Studio")]
+[assembly: AssemblyCopyright("Copyright (c) 2026 Bloch Studio contributors")]
 [assembly: AssemblyVersion("0.1.0.0")]
 
 namespace Bloch

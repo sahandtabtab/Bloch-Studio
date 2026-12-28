@@ -26,6 +26,7 @@
 Thumbs.db
 
 # Private projects, imports, exports and credentials
+BlochStudio-data/
 /data/
 /private/
 /exports/

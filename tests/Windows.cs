@@ -44,6 +44,14 @@ namespace Bloch
                 var dialog = owner.OwnedWindows.OfType<Window>().Single(w => w.IsVisible);
                 Check(dialog.Title == title, "dialog title");
                 var content = (FrameworkElement)dialog.Content;
+                if (title == "About Bloch Studio")
+                {
+                    var panel = (StackPanel)((ScrollViewer)content).Content;
+                    var notes = ((StackPanel)panel.Children[1]).Children.OfType<TextBlock>().Skip(1);
+                    string shown = string.Join(" ", notes.Select(t => t.Text));
+                    string expected = File.ReadAllText("LICENSE").Replace("\r", "").Trim().Replace("\n\n", " ").Replace('\n',' ');
+                    Check(shown == expected, "portable app shows the complete repository license");
+                }
                 if (title == "Export figure")
                 {
                     var panel = (StackPanel)((ScrollViewer)content).Content;
@@ -161,6 +169,8 @@ namespace Bloch
             var editor = new Editor(owner, Bloch.Example.Create());
             editor.ThrowOnError = true;
             owner.Show();
+            DialogCheck(owner, "About Bloch Studio", "about-license", true);
+            ((Button)editor.Root.FindName("About")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             var play = (Button)editor.Root.FindName("Play");
             var before = editor.Scene.Time;
             play.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

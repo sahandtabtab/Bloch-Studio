@@ -12,7 +12,9 @@ MP4 export also uses the [Windows Media Foundation H.264 encoder](https://learn.
 
 Copy **`dist/BlochStudio.exe`** to the PC and double-click it. This is the only file you need to copy. Simulate creates a local `BlochStudio-data` folder beside the executable for recovery and named pulses. Copy it too if you want your library on another PC. The app uses Windows desktop libraries and system fonts. It has no installer, package downloads, server or Blender dependency. The executable is unsigned.
 
-If you have the source checkout, [build it locally](#build-and-check) to create the executable. Build outputs are excluded from Git.
+If you have the source checkout, [build it locally](#build-and-check) to create the executable. Build outputs are excluded from Git. To check a downloaded executable, compare the result of `Get-FileHash .\BlochStudio.exe -Algorithm SHA256` in PowerShell with the published `BlochStudio.exe.sha256` file.
+
+**Privacy.** Bloch Studio processes data locally and has no telemetry. The automatic draft and named pulses can contain your control waveforms. On a shared PC, keep the executable and its data folder in a private location. Review embedded samples and dataset names before sharing a project.
 
 1. Press **Space** to animate the built-in synthetic example. One full pass takes five seconds. Drag the sphere to orbit, scroll to zoom and click the zoom percentage to fit. **Home** above the figure resets the camera.
 2. Drag the slim time bar to scrub. Select **Import** or drop a CSV onto the editor. Check the column mapping and timing. The first import replaces the example. Further imports add overlays.
@@ -260,6 +262,16 @@ The script uses the Windows Framework C# compiler and embeds the editor layout a
 
 Run `.\out\Checks.exe --benchmark` after a test build to measure offscreen frame preparation for the example, an orbit, a dense trajectory and the three-panel layout. Use `.\out\Checks.exe --live` in a desktop session to measure update intervals in a real window. Neither test measures physical monitor output. Run `.\out\Checks.exe --video` to verify native MP4 encoding, frame counts, duration and cancellation.
 
+### Prepare a portable release
+
+Run `.\build.ps1 -Test -Release` to run the checks and prepare two release files. Upload only `artifacts/BlochStudio.exe` and `artifacts/BlochStudio.exe.sha256`. The executable includes the full license. Avoid archiving the working folder or `dist`, which may contain personal drafts and saved pulses.
+
 ## Current scope
 
 This Windows build supports one sphere, CSV overlays, optional coherent spin simulation and ten trajectory plots including RWA angular deviation, plus three control fields. Multi-sphere layouts, spatial arrays, NPY/NPZ import, LaTeX typesetting and WebM output remain future work.
+
+## License
+
+Copyright (c) 2026 Bloch Studio contributors
+
+Bloch Studio is available under the [MIT License](LICENSE). You may use, modify and redistribute it, including commercially. Keep the copyright and permission notices with copies or substantial portions of the software. Click **Bloch Studio** in the top left of the app to read the license offline.

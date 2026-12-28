@@ -52,6 +52,7 @@ namespace Bloch
                 Ui.ButtonText(Button(key), key);
             foreach (var key in new[] { "Open", "Save", "Export", "Home", "Reload" }) Ui.ButtonText(Button(key), key, key);
             Ui.ButtonText(Button("Import"), "Plus", "Import");
+            Click("About", About);
             Click("Open", Open);
             Click("Import", () => Import(false));
             Click("Reload", () => Import(true));

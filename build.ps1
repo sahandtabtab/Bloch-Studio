@@ -1,10 +1,12 @@
 param(
     [switch]$Test,
     [string]$CheckCsv,
-    [switch]$TestOnly
+    [switch]$TestOnly,
+    [switch]$Release
 )
 
 $ErrorActionPreference = 'Stop'
+if ($TestOnly -and $Release) { throw 'Use -Test with -Release to test and build a release.' }
 $root = (Resolve-Path -LiteralPath $PSScriptRoot).ProviderPath
 $parent = Get-Item -LiteralPath $root -Force
 while ($parent) {
@@ -37,7 +39,7 @@ try {
     $compiler = Join-Path $framework 'csc.exe'
     $flags = @('/nologo', '/noconfig', '/optimize+', '/warnaserror+', '/codepage:65001',
                '/r:System.dll', '/r:System.Core.dll', '/r:System.Xml.dll', '/r:System.Xml.Linq.dll',
-               '/r:System.IO.Compression.dll')
+               '/r:System.IO.Compression.dll', '/resource:LICENSE,LICENSE')
     foreach ($name in 'WindowsBase','PresentationCore','PresentationFramework','System.Xaml') {
         $library = Join-Path $framework "WPF\$name.dll"
         if (!(Test-Path -LiteralPath $library)) { $library = Join-Path $framework "$name.dll" }
@@ -63,6 +65,16 @@ try {
     if ($LASTEXITCODE) { throw 'Build failed' }
     Copy-Item -LiteralPath "$out\BlochStudio.exe" -Destination "$dist\BlochStudio.exe" -Force
     Write-Host "Built $dist\BlochStudio.exe"
+    if ($Release) {
+        # The app can store private drafts beside the executable in dist.
+        # Stage only the freshly compiled program and its checksum.
+        $artifacts = New-BuildDirectory 'artifacts'
+        $exe = Join-Path $artifacts 'BlochStudio.exe'
+        Copy-Item -LiteralPath "$out\BlochStudio.exe" -Destination $exe -Force
+        $hash = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToLowerInvariant()
+        Set-Content -LiteralPath "$exe.sha256" -Value "$hash  BlochStudio.exe" -Encoding Ascii
+        Write-Host "Release files: $exe and $exe.sha256"
+    }
 }
 finally {
     Pop-Location

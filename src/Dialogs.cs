@@ -96,6 +96,20 @@ namespace Bloch
 
     sealed partial class Editor
     {
+        void About()
+        {
+            var assembly = typeof(App).Assembly;
+            var form = new Form(window, Root, "About Bloch Studio", "Close", 580, true);
+            form.Note("Version " + assembly.GetName().Version.ToString(3));
+            using (var reader = new StreamReader(assembly.GetManifestResourceStream("LICENSE")))
+            {
+                string text = reader.ReadToEnd().Replace("\r\n", "\n").Trim();
+                foreach (var paragraph in text.Split(new[] { "\n\n" }, StringSplitOptions.None))
+                    form.Note(paragraph.Replace('\n', ' '));
+            }
+            form.Accept(() => { });
+        }
+
         void Open()
         {
             var file = new OpenFileDialog { Filter = "Bloch Studio project|*.bloch|CSV trajectory|*.csv", Title = "Open a project or import data" };

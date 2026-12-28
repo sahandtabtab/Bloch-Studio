@@ -248,15 +248,20 @@
           Background="{DynamicResource Panel}" Padding="20,0">
     <DockPanel VerticalAlignment="Center">
       <StackPanel Orientation="Horizontal">
-        <Grid Width="34" Height="34" Margin="0,0,10,0">
-          <Ellipse Margin="2" Stroke="{DynamicResource Ink}" StrokeThickness="1.25"/>
-          <Ellipse Width="30" Height="11" Stroke="{DynamicResource Muted}" RenderTransformOrigin=".5,.5">
-            <Ellipse.RenderTransform><RotateTransform Angle="-17"/></Ellipse.RenderTransform>
-          </Ellipse>
-          <Path Data="M 17,17 L 26,4 M 19,6 L 26,4 L 26,11" Stroke="{DynamicResource Accent}" StrokeThickness="2.3" StrokeLineJoin="Round"/>
-          <Ellipse Width="5.5" Height="5.5" Fill="{DynamicResource Gold}"/>
-        </Grid>
-        <TextBlock FontSize="24" VerticalAlignment="Center">Bloch <Run Foreground="{DynamicResource Accent}">Studio</Run></TextBlock>
+        <Button x:Name="About" Padding="0" Margin="-1,0" ToolTip="About Bloch Studio and MIT license"
+                AutomationProperties.Name="About Bloch Studio">
+          <StackPanel Orientation="Horizontal">
+            <Grid Width="34" Height="34" Margin="0,0,10,0">
+              <Ellipse Margin="2" Stroke="{DynamicResource Ink}" StrokeThickness="1.25"/>
+              <Ellipse Width="30" Height="11" Stroke="{DynamicResource Muted}" RenderTransformOrigin=".5,.5">
+                <Ellipse.RenderTransform><RotateTransform Angle="-17"/></Ellipse.RenderTransform>
+              </Ellipse>
+              <Path Data="M 17,17 L 26,4 M 19,6 L 26,4 L 26,11" Stroke="{DynamicResource Accent}" StrokeThickness="2.3" StrokeLineJoin="Round"/>
+              <Ellipse Width="5.5" Height="5.5" Fill="{DynamicResource Gold}"/>
+            </Grid>
+            <TextBlock FontSize="24" VerticalAlignment="Center">Bloch <Run Foreground="{DynamicResource Accent}">Studio</Run></TextBlock>
+          </StackPanel>
+        </Button>
         <Border Style="{StaticResource Bar}" Margin="16,0,8,0"/>
         <Button x:Name="Simulate" FontSize="15" Padding="9,6" ToolTip="Create or edit a control sequence"/>
         <Border Style="{StaticResource Bar}" Margin="8,0,14,0"/>
