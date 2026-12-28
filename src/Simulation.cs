@@ -134,6 +134,10 @@ namespace Bloch
         public void Validate()
         {
             if (Input == null || Input.Count < 2) throw new InvalidDataException("Supply at least two control times.");
+            if (!Enum.IsDefined(typeof(DriveModel), Drive) || !Enum.IsDefined(typeof(Integration), Accuracy))
+                throw new InvalidDataException("Unknown drive model or integration accuracy.");
+            Numbers.Range(CarrierHz, -1e12, 1e12, "Carrier frequency");
+            Numbers.Range(PhaseDegrees, -360000, 360000, "Carrier phase");
             Numbers.Range(Probe, -1, 3, "Probe");
             if (Probe >= 0 && Sweep != Sweep.Single) throw new InvalidDataException("Probes require a single field.");
             Numbers.Range(Hidden, 0, 7, "Hidden channels");
@@ -185,16 +189,25 @@ namespace Bloch
             return v * c + V.CrossProduct(v, n) * Math.Sin(a) + n * ((1 - c) * V.DotProduct(n, v));
         }
 
-        V Advance(V v, V field, int member, double dt)
+        V Advance(V v, int i, int member, double start, double dt, double fraction = 1)
         {
-            // Version 2 projects used +b dot sigma / 2, including offsets.
+            if (modulation != 0 || Sequence.PhaseDegrees != 0 || Sequence.Drive == DriveModel.Linear)
+                return Evolve(Propagator.Identity, i, member, start, dt, fraction).Apply(v);
+            V field = fraction == 1 ? fields[i] : starts[i] + (fields[i] - starts[i])*fraction;
             return Rotate(v, Field(field, Members[member]), Sequence.PositiveHamiltonian ? -dt : dt);
         }
 
-        public SpinRun(Sequence input, SpinRun prior = null, bool preview = false, CancellationToken token = default(CancellationToken), int inspect = -1)
+        public SpinRun(Sequence input, SpinRun prior = null, bool preview = false, CancellationToken token = default(CancellationToken), int inspect = -1,
+            double larmorHz = ReferenceFrame.DefaultHz)
         {
             Sequence = input.Copy();
             Sequence.Validate();
+            LarmorHz = Numbers.Range(larmorHz, -1e12, 1e12, ReferenceFrame.FrequencyLabel);
+            modulation = Sequence.Modulation(LarmorHz, false);
+            int precision = preview ? 1 : 1 << (int)Sequence.Accuracy;
+            stepsPerCycle = preview ? 12 : 24 * precision;
+            if (modulation * Math.Max(Math.Abs(input.Input.Start), Math.Abs(input.Input.End)) > 1e12)
+                throw new InvalidDataException("Carrier phase loses precision. Use timestamps closer to zero.");
             Members = Sequence.Members();
             Preview = preview;
             Inspected = inspect < Members.Length ? inspect : -1;
@@ -212,7 +225,8 @@ namespace Bloch
             minOffset = Members.Min(m => m.Y);
             gainRange = Members.Max(m => m.X) - minGain;
             offsetRange = Members.Max(m => m.Y) - minOffset;
-            var control = Sequence.Input;
+            var control = WithMidpoint(Sequence.Input);
+            long work = 0;
             var times = new List<double> { control.Start };
             var steps = new List<V>();
             var left = new List<V>();
@@ -230,14 +244,23 @@ namespace Bloch
                 var low = new V(min, 0, 0);
                 double rate = Math.Max(Math.Max(Field(a, bound).Length, Field(b, bound).Length),
                     Math.Max(Field(a, low).Length, Field(b, low).Length)) + detune;
+                if (Sequence.Drive == DriveModel.Linear)
+                    rate += gain * Math.Max(Math.Sqrt(a.X*a.X+a.Y*a.Y), Math.Sqrt(b.X*b.X+b.Y*b.Y));
                 Peak = Math.Max(Peak, rate);
                 // Midpoint rotations for ramps. Bound the angle per step as well
                 // as the integrated change in field over one subinterval.
                 double count = Math.Max(rate * dt / .05, Math.Sqrt((Field(b, bound) - Field(a, bound)).Length * dt / .001));
-                count = Math.Max(count, 200 * dt / Sequence.Duration);
+                count = Math.Max(count * precision, 200 * dt / Sequence.Duration);
+                double cycles = Transverse(a,b) ? modulation * dt : 0;
+                // Keep the output and integration grids separate. Do not spend
+                // carrier steps on free precession between short pulses.
+                count = Math.Max(count, cycles * (Members.Length > 32 ? 6 : 8));
                 if (!(count <= limit - times.Count))
                     throw new InvalidDataException("This run needs too many spin samples. Reduce the field, duration, samples or ensemble size.");
                 int n = Math.Max(1, (int)Math.Ceiling(count));
+                work += (n + (long)Math.Ceiling(cycles*stepsPerCycle)) * Members.Length;
+                if (work > 32000000)
+                    throw new InvalidDataException("Too many integration steps. Shorten the drive or reduce ensemble size or accuracy.");
                 for (int k = 1; k <= n; ++k)
                 {
                     times.Add(k == n ? end : start + dt * ((double)k / n));
@@ -245,16 +268,18 @@ namespace Bloch
                     steps.Add(a + (b - a) * ((k - .5) / n));
                 }
             }
+            if (Sequence.IdealPi) flipIndex = times.IndexOf(Sequence.Midpoint);
             fields = steps.ToArray();
             starts = left.ToArray();
-            if (prior != null && Sequence.PositiveHamiltonian == prior.Sequence.PositiveHamiltonian &&
+            if (prior != null && Compatible(prior) && Sequence.PositiveHamiltonian == prior.Sequence.PositiveHamiltonian &&
                 Sequence.StartVector == prior.Sequence.StartVector &&
                 Sequence.GlobalGain == prior.Sequence.GlobalGain &&
                 (!Sequence.GlobalGain || Sequence.Detuning == prior.Sequence.Detuning) && Members.SequenceEqual(prior.Members) &&
                 times[0] == prior.Mean.Start)
             {
                 while (Reused < fields.Length && Reused < prior.fields.Length &&
-                    times[Reused + 1] == prior.Mean.Time(Reused + 1) && fields[Reused] == prior.fields[Reused]) ++Reused;
+                    times[Reused + 1] == prior.Mean.Time(Reused + 1) && fields[Reused] == prior.fields[Reused] &&
+                    starts[Reused] == prior.starts[Reused]) ++Reused;
             }
             paths = new V[Members.Length][];
             var mean = new V[times.Count];
@@ -268,23 +293,25 @@ namespace Bloch
                 for (int i = Reused; i < fields.Length; ++i)
                 {
                     if ((i & 2047) == 0) token.ThrowIfCancellationRequested();
-                    path[i + 1] = Advance(path[i], fields[i], j, times[i + 1] - times[i]);
+                    V v = Advance(path[i], i, j, times[i], times[i+1]-times[i]);
+                    path[i+1] = FlipsAt(i+1) ? new V(v.X, -v.Y, -v.Z) : v;
                 }
                 for (int i = 0; i < times.Count; ++i) mean[i] += path[i] * (member.Z / total);
             }
             Mean = new Track(times, mean);
+            if (Sequence.Drive == DriveModel.Linear)
+            {
+                var co = Sequence.Copy();
+                co.Drive = DriveModel.Rwa;
+                Rwa = new SpinRun(co, prior == null ? null : prior.Rwa, preview, token, inspect, LarmorHz);
+            }
         }
 
         public V Spin(int j, int i, double t)
         {
             if (i == fields.Length || t <= Mean.Time(i)) return paths[j][i];
-            return Advance(paths[j][i], IntervalField(i, t), j, t - Mean.Time(i));
-        }
-
-        V IntervalField(int i, double t)
-        {
-            if (Sequence.Mode == Sampling.Hold) return fields[i];
-            return starts[i] + (fields[i] - starts[i]) * ((t - Mean.Time(i)) / (Mean.Time(i + 1) - Mean.Time(i)));
+            double start = Mean.Time(i);
+            return Advance(paths[j][i], i, j, start, t-start, (t-start)/(Mean.Time(i+1)-start));
         }
 
         public V Final(int member) { return paths[member][Mean.Count - 1]; }

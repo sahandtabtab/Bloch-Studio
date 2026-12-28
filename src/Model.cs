@@ -34,7 +34,7 @@ namespace Bloch
     enum Sampling { Hold, Linear }
     enum Stroke { Solid, Dashed, Points }
     enum Trail { History, Entire, Recent, None }
-    enum Channel { Z, X, Y, Length, Separation, Angle, Theta, Phi, Bx, By, Bz, XYZ }
+    enum Channel { Z, X, Y, Length, Separation, Angle, Theta, Phi, Bx, By, Bz, XYZ, RwaAngle }
 
     static class Channels
     {
@@ -94,7 +94,8 @@ namespace Bloch
         public SpinRun Run;
         public SpinStyle Members;
         public Gradient Gradient;
-        public bool PinFinal, Forecast, FieldArrow, AxisGuide;
+        public bool PinFinal, Forecast, FieldArrow, AxisGuide, ShowRwa;
+        public bool ComparingRwa { get { return ShowRwa && Run != null && Run.Rwa != null; } }
         public SpinRun Pin;
         public int Inspect = -1;
         public int Member { get { return Run.Preview ? Run.Inspected : Inspect; } }
@@ -258,6 +259,18 @@ namespace Bloch
             return copy;
         }
 
+        // Changing the shared frequency can affect both the selected sequence
+        // and any other simulated or pinned waveforms in the same figure.
+        public void SyncDrives()
+        {
+            foreach (var l in Layers.Where(l => l.Run != null))
+            {
+                var run = l.Run.AtFrequency(Frame.Hz);
+                if (run != l.Run) l.SetRun(run);
+                if (l.Pin != null) l.Pin = l.Pin.AtFrequency(Frame.Hz);
+            }
+        }
+
         public void Validate()
         {
             if (Layers.Count < 1 || Layers.Count > MaxLayers || Selected < 0 || Selected >= Layers.Count)
@@ -265,6 +278,9 @@ namespace Bloch
             foreach (var layer in Layers)
             {
                 layer.Validate();
+                if ((layer.Run != null && layer.Run.Sequence.FrequencyDependent && layer.Run.LarmorHz != Frame.Hz) ||
+                    (layer.Pin != null && layer.Pin.Sequence.FrequencyDependent && layer.Pin.LarmorHz != Frame.Hz))
+                    throw new InvalidDataException("Recalculate the drive at the selected Larmor frequency.");
                 // Even an extremely fast carrier can be inspected at a single
                 // timestamp. Only curves need a grid resolving the whole run.
                 if (!Frame.Moving || !layer.Visible) continue;

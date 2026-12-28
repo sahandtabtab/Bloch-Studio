@@ -23,13 +23,14 @@ namespace Bloch
             double legacyRate = f.Duration > 0 ? Numbers.Clamp(f.Duration / f.PlaybackSeconds, .001, 10000) : 1;
             bool version3 = f.Frame.Lab || f.Frame.Hz != 1 || f.Layers.Any(l => l.Run != null);
             bool version4 = f.Layers.Any(l => l.Run != null) || f.Plots.Contains(Channel.XYZ);
-            var root = new XElement("bloch", Attr("version", version4 ? 4 : version3 ? 3 : 1), Attr("time", f.Time), Attr("selected", f.Selected),
+            bool version5 = f.Layers.Any(l => l.Run != null) || f.Plots.Contains(Channel.RwaAngle);
+            var root = new XElement("bloch", Attr("version", version5 ? 5 : version4 ? 4 : version3 ? 3 : 1), Attr("time", f.Time), Attr("selected", f.Selected),
                 Attr("speed", legacyRate), Attr("loop", f.Loop), Attr("channel", f.Plots.Count > 0 ? f.Plots[0] : Channel.Z),
                 Attr("plots", string.Join(",", f.Plots)),
                 Attr("dark", f.Dark), Attr("minimal", f.Minimal), Attr("axes", f.Axes), Attr("labels", f.Labels), Attr("equator", f.Equator),
                 Attr("grid", f.Grid), Attr("projection", f.Projection), Attr("angles", f.Angles),
                 Attr("yaw", f.View.Yaw), Attr("pitch", f.View.Pitch), Attr("zoom", f.View.Zoom), Attr("ease", f.Ease));
-            if (version3 || version4) root.Add(Attr("labFrame", f.Frame.Lab), Attr("larmorHz", f.Frame.Hz));
+            if (version3 || version4 || version5) root.Add(Attr("labFrame", f.Frame.Lab), Attr("larmorHz", f.Frame.Hz));
             if (f.RunSeconds.HasValue) root.Add(Attr("playSeconds", f.RunSeconds.Value));
             foreach (var key in f.Keys)
                 root.Add(new XElement("camera", Attr("time", key.Key), Attr("yaw", key.Value.Yaw),
@@ -62,6 +63,9 @@ namespace Bloch
             var s = l.Run.Sequence;
             var element = new XElement("sequence", Attr("normalized", s.Normalized), Attr("linked", s.Linked),
                 Attr("positiveHamiltonian", s.PositiveHamiltonian),
+                Attr("drive", s.Drive), Attr("resonant", s.Resonant), Attr("carrierHz", s.CarrierHz),
+                Attr("phaseDegrees", s.PhaseDegrees), Attr("accuracy", s.Accuracy),
+                Attr("idealPi", s.IdealPi), Attr("showRwa", l.ShowRwa),
                 Attr("separateY", s.SeparateY), Attr("y", s.Y), Attr("hertz", s.Hertz),
                 Attr("muted", s.Muted), Attr("hidden", s.Hidden), Attr("globalGain", s.GlobalGain),
                 Attr("probe", s.Probe), Attr("inspect", l.Inspect), Attr("forecast", l.Forecast),
@@ -87,10 +91,10 @@ namespace Bloch
             return data.Map(false, new[] { 0, 1, 2, 3 }, 0);
         }
 
-        static void ReadControls(XElement e, Layer layer, bool legacy, bool pinned = false)
+        static void ReadControls(XElement e, Layer layer, string version, double hz, bool pinned = false)
         {
             var s = new Sequence {
-                PositiveHamiltonian = legacy || Bool(e, "positiveHamiltonian"),
+                PositiveHamiltonian = version == "2" || Bool(e, "positiveHamiltonian"),
                 Input = Samples(e.Element("controls")), Normalized = Bool(e, "normalized"), Linked = Bool(e, "linked"),
                 XY = Number(e, "xy"), Z = Number(e, "z"), Detuning = Number(e, "offset"), Limit = Number(e, "range"),
                 Mode = Choice<Sampling>(e, "mode"), Initial = new V(Number(e,"mx"), Number(e,"my"), Number(e,"mz")),
@@ -98,6 +102,16 @@ namespace Bloch
                 MinGain = Number(e, "minGain"), MaxGain = Number(e, "maxGain"),
                 MinOffset = Number(e, "minOffset"), MaxOffset = Number(e, "maxOffset")
             };
+            if (version == "5")
+            {
+                s.Drive = Choice<DriveModel>(e,"drive");
+                s.Resonant = Bool(e,"resonant");
+                s.CarrierHz = Number(e,"carrierHz");
+                s.PhaseDegrees = Number(e,"phaseDegrees");
+                s.Accuracy = Choice<Integration>(e,"accuracy");
+                s.IdealPi = Bool(e,"idealPi");
+                layer.ShowRwa = Bool(e,"showRwa");
+            }
             if (e.Attribute("separateY") != null)
             {
                 s.SeparateY = Bool(e,"separateY");
@@ -116,7 +130,7 @@ namespace Bloch
             {
                 if (pinned) throw new InvalidDataException("A pinned pulse cannot have its own reference.");
                 var reference = new Layer();
-                ReadControls(e.Element("reference").Element("sequence"), reference, legacy, true);
+                ReadControls(e.Element("reference").Element("sequence"), reference, version, hz, true);
                 layer.Pin = reference.Run;
             }
             if (s.Sweep == Sweep.Custom)
@@ -125,7 +139,7 @@ namespace Bloch
             layer.Members = Choice<SpinStyle>(e, "members");
             layer.Gradient = Choice<Gradient>(e, "gradient");
             layer.PinFinal = e.Attribute("pin") != null && Bool(e, "pin");
-            layer.SetRun(new SpinRun(s));
+            layer.SetRun(new SpinRun(s, larmorHz: hz));
         }
 
         static string Get(XElement e, string key)
@@ -150,8 +164,8 @@ namespace Bloch
             var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null };
             using (var reader = XmlReader.Create(input, settings)) root = XDocument.Load(reader).Root;
             string version = Get(root, "version");
-            if (root.Name != "bloch" || (version != "1" && version != "2" && version != "3" && version != "4"))
-                throw new InvalidDataException("Expected a version 1, 2, 3 or 4 Bloch Studio project.");
+            if (root.Name != "bloch" || (version != "1" && version != "2" && version != "3" && version != "4" && version != "5"))
+                throw new InvalidDataException("Expected a version 1 through 5 Bloch Studio project.");
 
             var f = new Figure {
                 Time = Number(root, "time"), Selected = Integer(root, "selected"),
@@ -163,6 +177,8 @@ namespace Bloch
                 Angles = root.Attribute("angles") != null && Bool(root, "angles"),
                 View = new Camera(Number(root, "yaw"), Number(root, "pitch"), Number(root, "zoom"))
             };
+            if (version == "3" || version == "4" || version == "5")
+                f.Frame = new ReferenceFrame(Bool(root, "labFrame"), Number(root, "larmorHz"));
             // Earlier v1 projects always showed their one selected channel.
             var plots = root.Attribute("plots");
             if (plots == null) f.Plots.Add(Choice<Channel>(root, "channel"));
@@ -188,12 +204,11 @@ namespace Bloch
                     Arrow = Bool(node, "arrow"), Tip = Bool(node, "tip"), Scale = Number(node, "scale")
                 };
                 var sequence = node.Element("sequence");
-                if (version != "1" && sequence != null) ReadControls(sequence, layer, version == "2");
+                if (version != "1" && sequence != null) ReadControls(sequence, layer, version, f.Frame.Hz);
                 else layer.Data = Samples(node.Element("samples"));
                 f.Layers.Add(layer);
             }
-            if (version == "3" || version == "4") f.Frame = new ReferenceFrame(Bool(root, "labFrame"), Number(root, "larmorHz"));
-            else if (version == "2" && f.Layers.Count > 0 && f.Duration > 0 && f.Duration <= .01)
+            if (version == "2" && f.Layers.Count > 0 && f.Duration > 0 && f.Duration <= .01)
                 f.Frame = new ReferenceFrame(false, 3000);
             if (root.Attribute("playSeconds") != null) f.RunSeconds = Number(root, "playSeconds");
             else

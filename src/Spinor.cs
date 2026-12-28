@@ -71,15 +71,18 @@ namespace Bloch
                     var states = new Propagator[Mean.Count];
                     states[0] = Propagator.Identity;
                     for (int j = 0; j < fields.Length; j++)
-                        states[j+1] = states[j].Advance(Field(fields[j], Members[member]),
-                            sign * (Mean.Time(j+1) - Mean.Time(j)));
+                    {
+                        var next = Evolve(states[j],j,member,Mean.Time(j),Mean.Time(j+1)-Mean.Time(j));
+                        states[j+1] = FlipsAt(j+1) ? next.Advance(new V(1,0,0),sign*Math.PI) : next;
+                    }
                     operations = states;
                     cachedSpin = member;
                 }
                 u = operations[i];
             }
             if (i < fields.Length && time > Mean.Time(i))
-                u = u.Advance(Field(IntervalField(i,time), Members[member]), sign*(time-Mean.Time(i)));
+                u = Evolve(u,i,member,Mean.Time(i),time-Mean.Time(i),
+                    (time-Mean.Time(i))/(Mean.Time(i+1)-Mean.Time(i)));
             return frame.Moving ? u.Advance(new V(0,0,1),
                 Quantity.Turn * Math.IEEERemainder(frame.Hz * time, 2)) : u;
         }
@@ -88,9 +91,7 @@ namespace Bloch
         {
             V b = Sequence.Calibrate(Sequence.Input.Sample(t, Sequence.Mode));
             if (member >= 0) b = Field(b, Members[member]);
-            b = frame.At(b,t);
-            if (frame.Lab) b.Z += (Sequence.PositiveHamiltonian ? -1 : 1)*Quantity.Turn*frame.Hz;
-            return b;
+            return Sequence.Driven(b, t, Sequence.FrequencyDependent ? LarmorHz : frame.Hz, frame.Lab);
         }
 
         public V MemberAt(double time, int member, ReferenceFrame frame)

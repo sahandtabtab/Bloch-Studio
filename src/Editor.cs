@@ -112,7 +112,7 @@ namespace Bloch
             if (next.Time < next.Start || next.Time > next.End) next.Seek(next.Time);
             // A view edit (including a menu or visibility toggle) can make a
             // previously hidden high-frequency curve too dense to render.
-            try { next.Validate(); }
+            try { next.SyncDrives(); next.Validate(); }
             catch (InvalidDataException ex)
             {
                 if (window == null || ThrowOnError) throw;
@@ -125,7 +125,8 @@ namespace Bloch
             undo.Add(Scene);
             // Large ensembles share immutable runs across style edits.
             while (undo.Count > 1 && undo.SelectMany(f => f.Layers).Where(l => l.Run != null)
-                .Select(l => l.Run).Distinct().Sum(r => (long)r.Members.Length * r.Mean.Count) > 5000000)
+                .SelectMany(l => new[] { l.Run, l.Pin }).Where(r => r != null).Distinct()
+                .Sum(r => (long)r.Members.Length * (r.Mean.Count + (r.Rwa == null ? 0 : r.Rwa.Mean.Count))) > 5000000)
                 undo.RemoveAt(0);
             redo.Clear();
             ChangeFigure(next);

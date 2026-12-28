@@ -308,7 +308,8 @@ namespace Bloch
             Animation animation = null;
             if (!form.Accept(() => {
                 updatePlots();
-                snapshot.Frame = new ReferenceFrame(lab, lab ? Quantity.Read(frequency.Text, "Hz") : snapshot.Frame.Hz);
+                snapshot.Frame = new ReferenceFrame(lab, lab ? Quantity.Read(frequency.Text, "Hz") : Scene.Frame.Hz);
+                snapshot.SyncDrives();
                 if (snapshot.WavePlacement != 0 && WavePicture.Source(snapshot).Run.Sequence.Hidden == 7)
                     throw new InvalidDataException("Show at least one waveform or set Waveforms to Off.");
                 snapshot.Validate();

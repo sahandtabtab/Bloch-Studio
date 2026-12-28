@@ -9,6 +9,7 @@ namespace Bloch
     // before the layer's timeline offset and independent of the camera or playback.
     struct ReferenceFrame
     {
+        public const double DefaultHz = 1e7;
         public const string FrequencyLabel = "ω₀/(2π) (Hz)";
         public readonly bool Lab;
         public readonly double Hz;

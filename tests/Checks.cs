@@ -216,6 +216,7 @@ namespace Bloch
                 }
                 ModelChecks();
                 SimulationChecks();
+                DriveChecks();
                 PulseChecks();
                 ReferenceFrameChecks();
                 if (args.Length > 0 && !string.IsNullOrEmpty(args[0]))
