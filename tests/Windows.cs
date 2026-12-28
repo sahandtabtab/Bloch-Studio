@@ -313,7 +313,6 @@ namespace Bloch
             choose("Plots", 1);
             Check(editor.Scene.Plots.SequenceEqual(Channels.Fields), "quick selection for control plots");
             click("SwitchPanel");
-            Console.WriteLine("Applying short pulse over a long overlay");
             double previousHz = editor.Scene.Frame.Hz;
             choose("Presets",4);
             PlayFor(450);
@@ -325,7 +324,6 @@ namespace Bloch
                 f.Layers.Clear(); f.Layers.Add(active); f.Selected=0;
                 f.Plots.Clear(); f.Keys.Clear(); f.Seek(f.Start); f.RunSeconds=1.8; f.Loop=false;
             });
-            Console.WriteLine("Verifying drawing and replay");
             if (!editor.Playing) click("Play");
             PlayFor(100);
             double startDraw=editor.Scene.Time;
@@ -348,6 +346,24 @@ namespace Bloch
             Check(editor.Scene.Active.Run==changed && !editor.Playing,"return to draft");
             click("Analyze");
             click("Analyze");
+            Action<string,string> type=(id,value)=>{
+                var box=(TextBox)editor.Root.FindName(id);
+                box.RaiseEvent(new KeyboardFocusChangedEventArgs(Keyboard.PrimaryDevice, Environment.TickCount, null, box)
+                    { RoutedEvent = Keyboard.GotKeyboardFocusEvent });
+                box.Text=value;
+                box.RaiseEvent(new KeyboardFocusChangedEventArgs(Keyboard.PrimaryDevice, Environment.TickCount, box, null)
+                    { RoutedEvent = Keyboard.LostKeyboardFocusEvent });
+            };
+            type("RF","7.5 kHz");
+            Near(editor.Scene.Active.Run.Sequence.XY,2*Math.PI*7500,"change calibration with SI suffix");
+            type("Length","500 ns");
+            Near(editor.Scene.Active.Run.Sequence.Duration,500e-9,"physical timing field accepts ns");
+            choose("ControlUnits",2);
+            Check(editor.Scene.Active.Run.Sequence.Hertz && !editor.Scene.Active.Run.Sequence.Normalized,"switch to Hz");
+            choose("Shapes",1);
+            Near(editor.Scene.Active.Run.Final(0).Z,-1,"apply raised cosine via UI");
+            choose("Presets",5);
+            Check(editor.Scene.Frame.Hz==1e7,"one-layer preset adjusts frequency");
             DialogCheck(owner,"Samples and transforms","sample-editor",false);
             click("Samples");
             DialogCheck(owner,"Pulse guide","pulse-guide",false);

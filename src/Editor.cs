@@ -140,6 +140,7 @@ namespace Bloch
             if (next.Duration <= 0) Stop();
             if (next.Keys.Count != Scene.Keys.Count || !next.Keys.SequenceEqual(Scene.Keys)) manualCamera = false;
             Scene = next;
+            Scene.WavePlacement = presentation && WavePicture.Source(Scene) != null ? 2 : 0;
             if (draftBeforeReplay == null && Scene.Active.Run != null && designing) QueueRecovery();
             if (Playing && retime) Anchor();
         }
@@ -149,7 +150,9 @@ namespace Bloch
             if (source.Count == 0 || draftBeforeReplay != null) return;
             destination.Add(Scene);
             var previous = source.Last();
-            if (Playing) previous.Seek(Scene.Time);
+            if (Playing && Editing && previous.Active.Run!=null && previous.Duration>0)
+                previous.Seek(previous.Start + previous.Duration * ((Scene.Time-Scene.Start)/Scene.Duration));
+            else if (Playing) previous.Seek(Scene.Time);
             ChangeFigure(previous);
             source.RemoveAt(source.Count - 1);
             dirty = true;

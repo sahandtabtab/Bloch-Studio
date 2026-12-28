@@ -18,7 +18,7 @@ namespace Bloch
         readonly TextBlock error;
         readonly Button confirm;
 
-        public Form(Window owner, Grid root, string title, string action, double width = 420)
+        public Form(Window owner, Grid root, string title, string action, double width = 420, bool readOnly = false)
         {
             dialog = new Window { Owner = owner, Title = title, WindowStartupLocation = WindowStartupLocation.CenterOwner,
                 SizeToContent = SizeToContent.Height, ResizeMode = ResizeMode.NoResize, Width = width, ShowInTaskbar = false,
@@ -34,8 +34,9 @@ namespace Bloch
             box.Children.Add(error);
             var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right,
                 Margin = new Thickness(0, 14, 0, 0) };
-            buttons.Children.Add(new Button { Content = "Cancel", IsCancel = true, Margin = new Thickness(0, 0, 10, 0) });
+            if (!readOnly) buttons.Children.Add(new Button { Content = "Cancel", IsCancel = true, Margin = new Thickness(0, 0, 10, 0) });
             confirm = new Button { Content = action, Style = (Style)root.FindResource("Primary"), IsDefault = true };
+            if (readOnly) confirm.IsCancel=true;
             buttons.Children.Add(confirm);
             box.Children.Add(buttons);
         }

@@ -91,11 +91,29 @@ namespace Bloch
             Check(page.Height==955 && page.Cursor.Marks.Any(m=>m.Dashed),"pinned program below chart");
             Project.WriteFile(Path.GetFullPath("out/pulse-page.svg"),x=>Export.Svg(page,x,100));
             Project.WriteFile(Path.GetFullPath("out/pulse-page.png"),x=>Export.Png(page,x,720));
+            var cursors=page.Cursor.Marks.Where(m=>m.Weight==1.2 && m.Points.Length==2).ToArray();
+            Near(cursors.First().Points[0].X,cursors.Last().Points[0].X,"waveforms share plot timeline");
+            Project.WriteFile(Path.GetFullPath("out/pulse-page.pdf"),x=>Export.Pdf(page,x,100));
+            using (var bytes=new MemoryStream())
+            {
+                new Animation(example,320,new FramePlan(MovieFormat.Gif,.5,8),false,true).Write(bytes,i=>{});
+                bytes.Position=0;
+                var codec=new System.Windows.Media.Imaging.GifBitmapDecoder(bytes,
+                    System.Windows.Media.Imaging.BitmapCreateOptions.None,System.Windows.Media.Imaging.BitmapCacheOption.OnLoad);
+                Check(codec.Frames.Count==4 && codec.Frames[0].PixelHeight==page.PixelHeight(320),"wave program GIF frames");
+            }
             example.WavePlacement = 2;
             example.Plots.Clear();
             page = new ExportPage(example);
             Check(page.Height==640 && page.Sphere.Marks.Any(m=>m.Text=="u"),"inset in sphere artwork");
             Project.WriteFile(Path.GetFullPath("out/pulse-inset.png"),x=>Export.Png(page,x,720));
+            using (var bytes=new MemoryStream())
+            {
+                new Animation(example,320,new FramePlan(MovieFormat.PngSequence,.5,8),true).Write(bytes,i=>{});
+                bytes.Position=0;
+                using (var zip=new System.IO.Compression.ZipArchive(bytes,System.IO.Compression.ZipArchiveMode.Read))
+                    Check(zip.Entries.Count==4 && zip.Entries.All(z=>z.Length>1000),"wave inset PNG animation");
+            }
             example.Frame = new ReferenceFrame(true,1e8);
             example.Validate();
             Check(Projection.Compose(example).Marks.Any(m=>m.Points.Length>60 && m.Weight==2.65),"dense lab local turns");

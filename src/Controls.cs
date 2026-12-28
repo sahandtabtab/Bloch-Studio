@@ -286,6 +286,7 @@ namespace Bloch
         void UpdateReadouts()
         {
             if (Editing) PulseReadout(sphere.Figure);
+            if (Editing && waves.Drawing && sphere.Figure != Scene) return;
             if (Scene.Keys.Count > 0)
             {
                 var zoom = Button("Zoom");

@@ -108,7 +108,7 @@ namespace Bloch
             double max=Math.Max(1,run.Sequence.StartVector.Length);
             a.Line(new Point(8,Y(.5)),new Point(X(1),Y(.5)),ink.Rule,1);
             int member=f.Active.Member;
-            var data=member<0 ? f.Active.Path(f.Frame) : f.Frame.Path(run.MeanFor(member),
+            var data=member<0 ? f.Active.Path(f.Frame) : f.Frame.Path(run.MemberTrack(member),
                 u=>run.Spin(member,run.Mean.Index(u),u));
             for (int k=0; k<3; ++k)
             {
@@ -162,7 +162,7 @@ namespace Bloch
 
     sealed partial class SpinRun
     {
-        public Track MeanFor(int member)
+        public Track MemberTrack(int member)
         {
             return new Track(Enumerable.Range(0,Mean.Count).Select(Mean.Time),paths[member]);
         }
@@ -224,6 +224,13 @@ namespace Bloch
             var layer=f.Active;
             var r=layer.Run;
             if (r==null) return;
+            if (r.Preview)
+            {
+                var vector=f.Frame.Value(layer,f.Time);
+                double[] valuesAtPointer={vector.X,vector.Y,vector.Z,vector.Length};
+                for (int k=0;k<4;k++) values[k].Text=Numbers.Short(valuesAtPointer[k]);
+                Text("Index").Text="Preview · "+Quantity.Format(layer.Local(f.Time),"s");
+            }
             double t=layer.Local(f.Time);
             var s=r.Sequence;
             int i=s.Input.Index(t), j=layer.Member;

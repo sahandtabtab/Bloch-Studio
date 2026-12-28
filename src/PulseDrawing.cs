@@ -135,6 +135,7 @@ namespace Bloch
         {
             double v = WaveStroke.Get(raw,k);
             if (s == target) return v;
+            if (target.Normalized && target.Gain(k)==0) return s.Normalized ? v : 0;
             if (s.Normalized) v *= s.Gain(k);
             return target.Normalized && target.Gain(k) != 0 ? v / target.Gain(k) : v;
         }
@@ -172,7 +173,7 @@ namespace Bloch
             a.Path(line, pin ? p.Tone(color,.7) : color, weight,pin);
         }
 
-        public static void Draw(Figure f, Artwork a, Palette ink, bool corner, double top = 0)
+        public static void Draw(Figure f, Artwork a, Palette ink, bool corner, double top = 0, bool transparent = false, PlotLayout plots = null)
         {
             var layer = Source(f);
             if (layer == null) return;
@@ -180,10 +181,15 @@ namespace Bloch
             var rows = Enumerable.Range(0,3).Where(k => (s.Hidden & (1<<k))==0).ToArray();
             if (rows.Length == 0) return;
             double x = corner ? 29 : 60, w = corner ? 146 : 544;
+            if (!corner && plots != null && layer.Start == f.Start && layer.End == f.End)
+            {
+                x=plots.X(f.Start);
+                w=plots.X(f.End)-x;
+            }
             double y = corner ? 526 : top+4, h = corner ? 78 : 128;
             double band = h / rows.Length, range = Range(s,layer.Pin);
             double t = layer.Local(f.Time);
-            if (corner)
+            if (corner && !transparent)
                 a.Path(new[] {new Point(5,y-5),new Point(181,y-5),new Point(181,632),new Point(5,632)},null,0,false,ink.Paper);
             for (int i = 0; i < rows.Length; i++)
             {

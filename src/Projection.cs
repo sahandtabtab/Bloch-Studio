@@ -193,7 +193,7 @@ namespace Bloch
                 lens.Trace(l, f.Frame, start, last, f.Time);
             }
             lens.Markers(f, transparent);
-            if (f.WavePlacement == 2) WavePicture.Draw(f,art,colors,true);
+            if (f.WavePlacement == 2) WavePicture.Draw(f,art,colors,true,0,transparent);
             return art;
         }
     }

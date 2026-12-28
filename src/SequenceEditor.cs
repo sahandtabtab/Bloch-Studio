@@ -186,7 +186,7 @@ namespace Bloch
             if (computing) return;
             if (pending != null) { pending.Cancel(); pending = null; }
             sphere.Figure = Scene;
-            if (Editing) { SetAnalysis(Scene); PulseReadout(Scene); }
+            if (Editing) { SetAnalysis(Scene); UpdateReadouts(); }
             sphere.DrawFrame();
             Text("WaveStatus").Text = "";
             if (Editing) ShowFinal(Scene.Active.Run);

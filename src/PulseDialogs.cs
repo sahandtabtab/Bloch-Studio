@@ -85,11 +85,24 @@ namespace Bloch
 
         void PulseGuide()
         {
-            var form=new Form(window,Root,"Pulse guide","Done",550);
+            var form=new Form(window,Root,"Pulse guide","Done",550,true);
             form.Note("Draw along a row to change a rotating-frame field. Right-drag to seek. Click a row and use ← → to choose a sample, ↑ ↓ to adjust it or Delete to zero it. Esc cancels a stroke. Use Snap to set repeatable heights.");
             form.Note("The solid trail follows the spin. The pale continuation ends at the predicted ring. Pin waveform keeps a dashed reference at the same fraction of pulse duration, even if the physical lengths differ. Replay recalls the last completed pass. F toggles focus.");
-            form.Note("b(t) = bₓ(t) x̂ + bᵧ(t) ŷ + b_z(t) ẑ\nH/ℏ = −b·σ/2,     dM/dt = M × b\nA positive X drive carries +Z toward +Y. Legacy projects can reverse this sign. A normalized height of 1 with Ωx/(2π) = 10 kHz inverts a resonant spin in 50 µs. Try the inversion presets.");
-            form.Note("Length is physical time. Duration beside playback is viewing time. Type 2 ms, 50 us or 1 MHz. A bare number uses the displayed unit. Show hides a trace. Drive mutes a control without erasing it. Static detuning still acts.");
+            var equation=new TextBlock {FontFamily=new System.Windows.Media.FontFamily("Cambria Math"),
+                Margin=new Thickness(0,3,0,7)};
+            equation.Inlines.Add("b(t) = (");
+            foreach (char axis in "xyz")
+            {
+                if (axis!='x') equation.Inlines.Add(", ");
+                equation.Inlines.Add("b");
+                equation.Inlines.Add(new System.Windows.Documents.Run(axis.ToString()){
+                    BaselineAlignment=BaselineAlignment.Subscript, FontSize=12});
+                equation.Inlines.Add("(t)");
+            }
+            equation.Inlines.Add(")");
+            form.Add(equation);
+            form.Note("H/ℏ = −b·σ/2,     dM/dt = M × b\nA positive X drive carries +Z toward +Y. Legacy projects can reverse this sign. A normalized height of 1 with Ωx/(2π) = 10 kHz inverts a resonant spin in 50 µs. Try the inversion presets.");
+            form.Note("Length is physical time. Duration beside playback is viewing time. Type 2 ms, 50 us or 1 MHz. A bare number uses the displayed unit. Clear Show to hide a trace. Clear Drive to mute a control without erasing it. Static detuning still acts.");
             form.Note("Lab shows circular polarization. Mlab = Rz(−ω₀t) Mrot. For the default sign the lab field includes +ω₀ along Z. Enter ω₀/(2π) in Hz. High frequencies show only nearby turns. Slow playback to resolve them.");
             form.Note("Pick a direction on the visible hemisphere. Angles preserve nonzero length. Each probe tests the same pulse on a different input. State match is squared overlap of pure final states. Gate match is |Tr(V†U)|/2. Analysis gives U(t), z probabilities and pure-state amplitudes.");
             form.Note("Ensemble gain multiplies X and Y, optionally Z. The offset is fixed per spin. Select Inspect member to follow one spin, or hover over the response plot to read its final values. The library stores only simulation layers beside the executable.");

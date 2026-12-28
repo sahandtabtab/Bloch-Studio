@@ -34,7 +34,7 @@ namespace Bloch
                     var palette = new Palette(scene);
                     if (!transparent) a.Path(new[] { new Point(0,y), new Point(Width,y),
                         new Point(Width,Height-Width), new Point(0,Height-Width) }, null,0,false,palette.Paper);
-                    WavePicture.Draw(scene,a,palette,false,y);
+                    WavePicture.Draw(scene,a,palette,false,y,transparent,plots);
                 }
                 return a;
             }

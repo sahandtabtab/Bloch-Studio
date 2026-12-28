@@ -27,6 +27,7 @@ namespace Bloch
             {
                 draftBeforeReplay = Scene;
                 Scene = completed.Copy();
+                Scene.WavePlacement=0;
                 Scene.Seek(Scene.Start);
                 picking = false;
             }
@@ -46,9 +47,10 @@ namespace Bloch
             Find<Border>("Left").Width = small ? 208 : 232;
             Find<Border>("Right").Width = Editing ? (small ? 257 : Root.ActualWidth >= 1300 ? 322 : 285) : small ? 232 : 254;
             double width = Root.ActualWidth - Find<Border>("Left").Width - Find<Border>("Right").Width;
+            Text("Unitary").FontSize=small ? 10 : Root.ActualWidth < 1300 ? 11 : 12;
             bool compact = width < 690;
             bool tight = width < 570;
-            bool direct = width >= (waves.Snap ? 850 : 786);
+            bool direct = width >= 786;
             Button("SingleMode").Content = small ? "Single" : "Single spin";
             Find<StackPanel>("Pens").Visibility = Shown(direct);
             Button("WaveTool").Visibility = Shown(!direct);
@@ -169,7 +171,6 @@ namespace Bloch
             Layer layer=Scene.Active;
             var s=Current;
             bool probes=s.Probe>=0;
-            Text("Unitary").FontSize=Root.ActualWidth < 1120 ? 10 : Root.ActualWidth < 1300 ? 11 : 12;
             if (analysis || probes || !live) picking=false;
             Find<WrapPanel>("Legend").IsEnabled=live;
             Find<StackPanel>("ProbeChoices").Visibility=Shown(probes);
