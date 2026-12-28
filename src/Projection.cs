@@ -123,6 +123,7 @@ namespace Bloch
 
         void Marker(Layer layer, double time, bool projection, ReferenceFrame frame)
         {
+            if (layer.Run != null) PulseMarks(layer,frame,time);
             if (layer.Run != null && layer.Run.Members.Length > 1 && layer.Members != SpinStyle.Mean)
             {
                 var run = layer.Run;
@@ -133,13 +134,18 @@ namespace Bloch
                     var end = Project(frame.At(run.Spin(j, index, t), t) * layer.Scale);
                     string shade = colors.Ramp(run.Position(j, layer.Gradient));
                     if (layer.Members == SpinStyle.Vectors) Arrow(end, shade, 1.15, 10);
-                    else art.Circle(end, 3.5, shade);
+                    else
+                    {
+                        if (layer.Members == SpinStyle.Fan && j % ((run.Members.Length+39)/40) == 0)
+                            art.Line(Center,end,colors.Tone(shade,.43),1.05);
+                        art.Circle(end, layer.Members == SpinStyle.Fan ? 2.8 : 3.5, shade);
+                    }
                 }
             }
             string color = colors.Colors[layer.Color];
             var v = frame.Value(layer, time) * layer.Scale;
             var p = Project(v);
-            if (layer.PinFinal && layer.Run != null)
+            if ((layer.PinFinal || layer.Forecast) && layer.Run != null)
                 art.Circle(Project(frame.Value(layer, layer.End) * layer.Scale), 7, null, color, 1.8);
             if (projection)
             {
@@ -182,10 +188,12 @@ namespace Bloch
             foreach (var l in f.Layers.Where(l => l.Visible && l.Trail != Trail.None))
             {
                 int start, last;
+                if (f.Frame.Nearby(l.Run)) continue;
                 Bounds(l, l.Path(f.Frame), f.Time, out start, out last);
                 lens.Trace(l, f.Frame, start, last, f.Time);
             }
             lens.Markers(f, transparent);
+            if (f.WavePlacement == 2) WavePicture.Draw(f,art,colors,true);
             return art;
         }
     }

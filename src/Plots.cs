@@ -34,6 +34,7 @@ namespace Bloch
             if (lab && channel.IsField()) return "XYZ"[(int)channel - (int)Channel.Bx] + " lab field · rad/s";
             switch (channel)
             {
+                case Channel.XYZ: return "XYZ · Combined";
                 case Channel.Length: return "Magnitude";
                 case Channel.Theta: return "θ · Polar angle";
                 case Channel.Phi: return "φ · Azimuth";
@@ -91,10 +92,15 @@ namespace Bloch
                     c == Channel.Separation ? peak * 2 : peak;
                 if (c.IsField()) high = FieldPeak(c);
                 var row = new Row { Channel = c, Top = i * band + gap, Bottom = (i + 1) * band - gap,
-                    Low = c < Channel.Length || c.IsField() ? -high : 0, High = high };
+                    Low = c < Channel.Length || c == Channel.XYZ || c.IsField() ? -high : 0, High = high };
                 rows.Add(row);
                 Axes(row, divisions);
-                if (c.IsField())
+                if (c == Channel.XYZ)
+                {
+                    foreach (var layer in visible)
+                        for (int k = 0; k < 3; k++) Trace(row,layer,k);
+                }
+                else if (c.IsField())
                 {
                     foreach (var l in visible) if (l.Run != null) FieldTrace(row, l);
                 }
@@ -128,6 +134,11 @@ namespace Bloch
                 Chart.Text(new Point(x - 3, y - dy), "b", font, ink.Ink, true);
                 Chart.Text(new Point(x + 6, y - dy + 4), row.Channel.ToString().Substring(1), font * .77, ink.Ink, true);
                 Chart.Text(new Point(x, y + dy), "rad/s", exporting ? 12 : 10, ink.Muted);
+            }
+            else if (row.Channel == Channel.XYZ)
+            {
+                for (int k = 0; k < 3; k++)
+                    Chart.Text(new Point(x+(k-1)*11,y),"xyz"[k].ToString(),font,ink.Colors[k],true);
             }
             else if (row.Channel < Channel.Length)
             {
@@ -224,10 +235,10 @@ namespace Bloch
             return a / (a + b);
         }
 
-        void Trace(Row row, Layer layer)
+        void Trace(Row row, Layer layer, int axis = -1)
         {
             var data = layer.Path(scene.Frame);
-            string color = ink.Colors[layer.Color];
+            string color = ink.Colors[axis < 0 ? layer.Color : axis];
             bool dots = layer.Stroke == Stroke.Points || data.Count == 1;
             bool linear = layer.Sampling == Sampling.Linear;
             var points = new List<Point>();
@@ -239,7 +250,7 @@ namespace Bloch
 
             double previous = double.NaN, previousY = 0;
             Action<double, V> add = (x, value) => {
-                double v = Figure.Measure(row.Channel, value, new V());
+                double v = axis < 0 ? Figure.Measure(row.Channel, value, new V()) : WaveStroke.Get(value,axis);
                 if (!linear && points.Count > 0) points.Add(new Point(x, points[points.Count - 1].Y));
                 if (double.IsNaN(v)) { finish(); return; }
                 if (dots) { Chart.Circle(new Point(x, row.Y(v)), 2.7, color); return; }
@@ -343,6 +354,16 @@ namespace Bloch
                     foreach (var layer in visible)
                     {
                         double v;
+                        if (row.Channel == Channel.XYZ)
+                        {
+                            V vector = scene.Frame.Value(layer,time);
+                            double stamp = layer.Stroke == Stroke.Points && layer.Sampling == Sampling.Hold ?
+                                layer.Data.Time(layer.Data.Index(layer.Local(time))) + layer.Offset :
+                                Numbers.Clamp(time,layer.Start,layer.End);
+                            for (int k = 0; k < 3; k++)
+                                art.Circle(new Point(X(stamp),row.Y(WaveStroke.Get(vector,k))),3.2,ink.Paper,ink.Colors[k],1.8);
+                            continue;
+                        }
                         if (row.Channel.IsField())
                         {
                             if (layer.Run == null) continue;

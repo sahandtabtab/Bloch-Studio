@@ -89,7 +89,7 @@ namespace Bloch
             Field("Duration", (f, text) => f.RunSeconds = Numbers.Read(text, "Duration"));
             Click("Rotating", () => SwitchFrame(false));
             Click("Lab", () => SwitchFrame(true));
-            Field("LarmorHz", (f, text) => f.Frame = new ReferenceFrame(f.Frame.Lab, Numbers.Read(text, ReferenceFrame.FrequencyLabel)));
+            Field("LarmorHz", (f, text) => f.Frame = new ReferenceFrame(f.Frame.Lab, Quantity.Read(text, "Hz")));
             Click("Plots", PlotOptions);
             Click("Trail", () => Ui.Options(Button("Trail"), Trails, (int)Scene.Active.Trail,
                 i => Edit(f => f.Active.Trail = (Trail)i)));
@@ -141,7 +141,7 @@ namespace Bloch
             }
             menu.Items.Add(new Separator());
             foreach (var channel in Components.Concat(new[] {
-                Channel.Length, Channel.Theta, Channel.Phi, Channel.Separation, Channel.Angle })
+                Channel.XYZ, Channel.Length, Channel.Theta, Channel.Phi, Channel.Separation, Channel.Angle })
                 .Concat(simulated ? Channels.Fields : new Channel[0]))
             {
                 if (channel == Channel.Bx) menu.Items.Add(new Separator());

@@ -61,6 +61,12 @@ namespace Bloch
 
         // The integration and import grids can both be much slower than precession.
         // Retain their knots, subdividing each interval for smooth curves only.
+        public bool Nearby(SpinRun run)
+        {
+            return run != null && Moving && (Math.Abs(Hz)*run.Sequence.Duration > 256 ||
+                Math.Abs(Hz)*run.Sequence.Duration*PerTurn + run.Mean.Count > Track.Limit);
+        }
+
         const int PerTurn = 64;
         int Steps(double dt)
         {

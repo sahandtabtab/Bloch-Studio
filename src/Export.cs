@@ -21,13 +21,28 @@ namespace Bloch
         public readonly double Height;
         readonly Artwork standalone;
         public Artwork Sphere { get { return standalone ?? Projection.Compose(scene, transparent); } }
-        public bool HasPlots { get { return plots != null; } }
-        public Artwork Chart { get { return plots.Chart; } }
-        public Artwork Cursor { get { return plots.Cursor(scene.Time, false); } }
-
-        public static double PageHeight(int rows)
+        public bool HasPlots { get { return plots != null || scene.WavePlacement == 1; } }
+        public Artwork Chart { get { return plots == null ? new Artwork(Width,Height-Width) : plots.Chart; } }
+        public Artwork Cursor
         {
-            return Projection.Size + (rows == 0 ? 0 : 37 + rows * 112);
+            get
+            {
+                var a = plots == null ? new Artwork(Width,Height-Width) : plots.Cursor(scene.Time,false);
+                if (scene.WavePlacement == 1)
+                {
+                    double y = plots == null ? 0 : plots.Height;
+                    var palette = new Palette(scene);
+                    if (!transparent) a.Path(new[] { new Point(0,y), new Point(Width,y),
+                        new Point(Width,Height-Width), new Point(0,Height-Width) }, null,0,false,palette.Paper);
+                    WavePicture.Draw(scene,a,palette,false,y);
+                }
+                return a;
+            }
+        }
+
+        public static double PageHeight(int rows, int wavePlacement = 0)
+        {
+            return Projection.Size + (rows == 0 ? 0 : 37 + rows * 112) + (wavePlacement == 1 ? WavePicture.Height : 0);
         }
 
         public ExportPage(Figure scene, bool transparent = false, bool includePlots = false)
@@ -35,8 +50,8 @@ namespace Bloch
             this.scene = scene;
             this.transparent = transparent;
             int rows = includePlots ? scene.Plots.Count : 0;
-            Height = PageHeight(rows);
-            if (rows > 0) plots = new PlotLayout(scene, Width, Height - Width, true, transparent);
+            Height = PageHeight(rows,scene.WavePlacement);
+            if (rows > 0) plots = new PlotLayout(scene, Width, PageHeight(rows) - Width, true, transparent);
         }
 
         public ExportPage(Figure scene, Artwork content)

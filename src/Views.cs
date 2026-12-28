@@ -4,6 +4,7 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
+using V = System.Windows.Media.Media3D.Vector3D;
 
 namespace Bloch
 {
@@ -46,6 +47,7 @@ namespace Bloch
             set { figure = value; preview = new SpherePreview(value); }
         }
         public Action<Camera> MoveCamera { get; set; }
+        public Func<V,bool> Pick { get; set; }
         public Action BeginDrag { get; set; }
         Point anchor;
         Camera initial;
@@ -55,6 +57,12 @@ namespace Bloch
             Cursor = Cursors.Hand;
             ToolTip = "Drag to orbit · Scroll to zoom · Double-click to reset";
             MouseLeftButtonDown += (s, e) => {
+                if (Pick != null && Paper.Transform != null)
+                {
+                    V v;
+                    Point point = Paper.Transform.Inverse.Transform(e.GetPosition(this));
+                    if (new Projection(Figure.View,null,null).Pick(point,out v) && Pick(v)) return;
+                }
                 if (e.ClickCount == 2) { BeginDrag(); MoveCamera(Camera.Home); return; }
                 anchor = e.GetPosition(this);
                 initial = Figure.View;
@@ -131,7 +139,7 @@ namespace Bloch
             if (paper == null) dc.DrawDrawing(background);
             foreach (var l in scene.Layers)
             {
-                if (!l.Visible || l.Trail == Trail.None) continue;
+                if (!l.Visible || l.Trail == Trail.None || scene.Frame.Nearby(l.Run)) continue;
                 int start, last;
                 var data = l.Path(scene.Frame);
                 Projection.Bounds(l, data, scene.Time, out start, out last);
@@ -170,6 +178,7 @@ namespace Bloch
             var live = new Artwork(Projection.Size, Projection.Size);
             var lens = new Projection(view, colors, live);
             lens.Markers(scene, false);
+            if (scene.WavePlacement == 2) WavePicture.Draw(scene,live,colors,true);
             live.Draw(dc, cache);
         }
 

@@ -236,7 +236,7 @@ namespace Bloch
                 if (double.TryParse(raster ? pixels.Text : mm.Text, System.Globalization.NumberStyles.Float,
                     Numbers.Invariant, out w) && w > 0 && w <= 6000)
                 {
-                    double h = w * ExportPage.PageHeight(rows) / Projection.Size;
+                    double h = w * ExportPage.PageHeight(rows,snapshot.WavePlacement) / Projection.Size;
                     if (format == 5) h = FramePlan.VideoHeight(h);
                     dimensions.Text = Numbers.Short(w) + " × " + Numbers.Short(raster ? Math.Round(h) : h) + (raster ? " px" : " mm");
                 }
@@ -248,7 +248,7 @@ namespace Bloch
                     info.Text = plan.Count + (plan.Count == 1 ? " frame" : " frames") + "  ·  " +
                         Numbers.Short(plan.Seconds) + " s  ·  " + Numbers.Short(plan.Rate) + " fps";
                     if (format == 3) info.Text += snapshot.Loop ? "  ·  Loop" : "  ·  Play once";
-                    if (lab && snapshot.Duration * Math.Abs(Numbers.Read(frequency.Text, ReferenceFrame.FrequencyLabel)) * 8 > plan.Count)
+                    if (lab && snapshot.Duration * Math.Abs(Quantity.Read(frequency.Text, "Hz")) * 8 > plan.Count)
                         info.Text += "\nFewer than 8 frames per Larmor turn. Increase duration or fps to avoid apparent slow or reversed motion.";
                 }
                 catch (InvalidDataException ex) { info.Text = ex.Message; }
@@ -293,6 +293,9 @@ namespace Bloch
             {
                 controls = form.Check("Include all three controls (rad/s)", false);
                 controls.Click += delegate { describe(); };
+                form.Choice("Waveforms", new[] { "Off", "Below figure", "Corner inset" }, snapshot.WavePlacement,
+                    i => { snapshot.WavePlacement = i; describe(); });
+                form.Note("Waveforms show the visible programmed rows of the selected simulation in rotating coordinates, including any pin.");
             }
             transparent = form.Check("Transparent background", false);
             form.Add(interpolate);
@@ -303,7 +306,9 @@ namespace Bloch
             Animation animation = null;
             if (!form.Accept(() => {
                 updatePlots();
-                snapshot.Frame = new ReferenceFrame(lab, lab ? Numbers.Read(frequency.Text, ReferenceFrame.FrequencyLabel) : snapshot.Frame.Hz);
+                snapshot.Frame = new ReferenceFrame(lab, lab ? Quantity.Read(frequency.Text, "Hz") : snapshot.Frame.Hz);
+                if (snapshot.WavePlacement != 0 && WavePicture.Source(snapshot).Run.Sequence.Hidden == 7)
+                    throw new InvalidDataException("Show at least one waveform or set Waveforms to Off.");
                 snapshot.Validate();
                 if (snapshot.Plots.Any(c => c.IsField()) && !snapshot.Layers.Any(l => l.Visible && l.Run != null))
                     throw new InvalidDataException("Show a simulated trajectory to export its controls.");

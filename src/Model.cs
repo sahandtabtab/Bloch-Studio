@@ -204,6 +204,8 @@ namespace Bloch
             set { Minimal = value >= 2; Dark = value % 2 != 0; }
         }
         public bool Demo;
+        // Transient presentation/export options. 1 puts the program below the sphere, 2 in a corner.
+        public int WavePlacement;
         public double Time;
         public double Start { get { return Layers.Min(x => x.Start); } }
         public double End { get { return Layers.Max(x => x.End); } }
@@ -266,7 +268,7 @@ namespace Bloch
                 // timestamp. Only curves need a grid resolving the whole run.
                 if (!Frame.Moving || !layer.Visible) continue;
                 if (layer.Sampling == Sampling.Linear && layer.Stroke != Stroke.Points &&
-                    (layer.Trail != Trail.None || Plots.Any(c => !c.IsField()))) Frame.CheckGrid(layer.Data);
+                    ((layer.Trail != Trail.None && !Frame.Nearby(layer.Run)) || Plots.Any(c => !c.IsField()))) Frame.CheckGrid(layer.Data);
                 if (layer.Run != null && Plots.Any(c => c.IsField())) Frame.CheckGrid(layer.Run.Sequence.Input);
             }
             if (Plots.Distinct().Count() != Plots.Count || Plots.Any(c => !Enum.IsDefined(typeof(Channel), c)))

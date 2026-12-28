@@ -30,7 +30,7 @@ namespace Bloch
             if (plan.Format == MovieFormat.Mp4)
             {
                 if (pixels % 2 != 0) throw new InvalidDataException("Enter an even pixel width for MP4.");
-                double height = ExportPage.PageHeight(includePlots ? scene.Plots.Count : 0);
+                double height = ExportPage.PageHeight(includePlots ? scene.Plots.Count : 0, scene.WavePlacement);
                 videoHeight = FramePlan.VideoHeight(pixels * height / Projection.Size);
                 if (videoHeight > 4096) throw new InvalidDataException("Reduce the width or hide panels to keep MP4 height within 4096 pixels.");
             }
