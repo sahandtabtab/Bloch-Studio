@@ -103,9 +103,33 @@ namespace Bloch
                 (!a.IdealPi || a.Midpoint == b.Midpoint) && (!a.FrequencyDependent || LarmorHz == prior.LarmorHz);
         }
 
+        int Substeps(double dt)
+        {
+            return Math.Max(1,(int)Math.Ceiling(modulation*dt*stepsPerCycle-1e-9));
+        }
+
+        void GaussPair(V left,V delta,double start,double dt,int k,int n,out V early,out V late)
+        {
+            double d = Math.Sqrt(3)/6;
+            double x = (k + .5 - d)/n, y = (k + .5 + d)/n;
+            V a = Sequence.Driven(left + x*delta, start + dt*x, LarmorHz, false);
+            V b = Sequence.Driven(left + y*delta, start + dt*y, LarmorHz, false);
+            V average = .5*(a+b), skew = (b-a)*(2*d);
+            early = average-skew;
+            late = average+skew;
+        }
+
+        void Prepare(int i,double start,double dt,V[] pair)
+        {
+            int n = Substeps(dt);
+            V delta = (fields[i]-starts[i])*2;
+            for (int k=0;k<n;k++)
+                GaussPair(starts[i],delta,start,dt,k,n,out pair[2*k],out pair[2*k+1]);
+        }
+
         // Apply the same step to signed spinors, every vector and fractional
         // playhead samples. The static resonant case retains the fast rotation.
-        Propagator Evolve(Propagator u, int i, int member, double start, double dt, double fraction = 1)
+        Propagator Evolve(Propagator u, int i, int member, double start, double dt, double fraction = 1, V[] prepared = null)
         {
             V mid = fields[i], left = starts[i], m = Members[member];
             double sign = Sequence.PositiveHamiltonian ? -1 : 1;
@@ -118,15 +142,14 @@ namespace Bloch
 
             // Fourth-order commutator-free Magnus step. Evaluate the actual
             // quadratures at both Gauss nodes, even within one held sample.
-            int n = Math.Max(1, (int)Math.Ceiling(modulation * dt * stepsPerCycle));
-            double h = dt/n, d = Math.Sqrt(3)/6;
+            int n = Substeps(dt);
+            double half = sign*dt/(2*n);
             for (int k = 0; k < n; ++k)
             {
-                double x = (k + .5 - d)/n, y = (k + .5 + d)/n;
-                V a = Field(Sequence.Driven(left + x*delta, start + dt*x, LarmorHz, false), m);
-                V b = Field(Sequence.Driven(left + y*delta, start + dt*y, LarmorHz, false), m);
-                V average = .5*(a+b), skew = (b-a)*(2*d);
-                u = u.Advance(average-skew, sign*h*.5).Advance(average+skew, sign*h*.5);
+                V early, late;
+                if (prepared == null) GaussPair(left,delta,start,dt,k,n,out early,out late);
+                else { early = prepared[2*k]; late = prepared[2*k+1]; }
+                u = u.Advance(Field(early,m),half).Advance(Field(late,m),half);
             }
             return u;
         }

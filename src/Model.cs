@@ -135,6 +135,33 @@ namespace Bloch
         Track pathSource, labPath;
         bool refined;
         double pathHz;
+        // For long simulations, adjacent vertices can fall well inside a
+        // single pixel. Keep the full time grid for playheads and plots.
+        Track outlineSource, outline;
+        double outlineScale;
+        public Track TrailPath(ReferenceFrame frame, double zoom)
+        {
+            if (frame.Moving || Run == null || Data.Count < 10000 || Stroke == Stroke.Points) return Path(frame);
+            double scale = Scale*Math.Max(1,Math.Ceiling(zoom));
+            if (outlineSource == Data && outlineScale == scale) return outline;
+            double dist = .0004 / scale;
+            var times = new List<double>();
+            var points = new List<V>();
+            V last = new V();
+            for (int i=0; i<Data.Count; ++i)
+            {
+                V p = Data.At(i);
+                if (i>0 && i+1<Data.Count && (p-last).LengthSquared<dist*dist && !Run.FlipsAt(i) && !Run.FlipsAt(i+1)) continue;
+                points.Add(p);
+                times.Add(Data.Time(i));
+                last = p;
+            }
+            outline = new Track(times,points);
+            outlineSource = Data;
+            outlineScale = scale;
+            return outline;
+        }
+
         public Track Path(ReferenceFrame frame)
         {
             if (!frame.Moving) return Data;

@@ -128,7 +128,7 @@ namespace Bloch
             // Large ensembles share immutable runs across style edits.
             while (undo.Count > 1 && undo.SelectMany(f => f.Layers).Where(l => l.Run != null)
                 .SelectMany(l => new[] { l.Run, l.Pin }).Where(r => r != null).Distinct()
-                .Sum(r => (long)r.Members.Length * (r.Mean.Count + (r.Rwa == null ? 0 : r.Rwa.Mean.Count))) > 5000000)
+                .Sum(r => r.StoredSamples + (r.Rwa == null ? 0 : r.Rwa.StoredSamples)) > 5000000)
                 undo.RemoveAt(0);
             redo.Clear();
             ChangeFigure(next);

@@ -28,7 +28,18 @@ namespace Bloch
             bool dense = frame.Nearby(run);
             bool predict = l.Forecast && !all;
             double from = !pin && l.Trail == Trail.Recent ? Math.Max(a, time-.2*(b-a)) : a;
+            var path = !pin && !extra && !frame.Moving ? l.TrailPath(frame,zoom) : run.Mean;
+            double before = double.NegativeInfinity;
+            Action flush = () => {
+                art.Path(future,colors.Tone(color,rwa ? .54 : .34),2*l.Width,rwa);
+                if (pin) art.Path(past,colors.Tone(color,.67),1.8,true);
+                else art.Path(past,color,(rwa ? 2.25 : 2.65)*l.Width,rwa || l.Stroke == Stroke.Dashed);
+                past.Clear();
+                future.Clear();
+            };
             Action<double> append = t => {
+                if (run.Sequence.IdealPi && before<run.Sequence.Midpoint && t>=run.Sequence.Midpoint) flush();
+                before = t;
                 Point p = Project(value(t)*l.Scale);
                 if ((all || t <= time) && (extra || dense || pin)) past.Add(p);
                 if (t >= time && predict) future.Add(p);
@@ -45,11 +56,11 @@ namespace Bloch
             else
             {
                 double start = extra || pin ? from : time;
-                int index = run.Mean.Index(start);
+                int index = path.Index(start);
                 append(start);
-                for (int i = index; i < run.Mean.Count-1; ++i)
+                for (int i = index; i < path.Count-1; ++i)
                 {
-                    double t = run.Mean.Time(i), end = run.Mean.Time(i+1);
+                    double t = path.Time(i), end = path.Time(i+1);
                     if (!all && !predict && t > time) break;
                     int steps = frame.Moving ? Math.Max(1,(int)Math.Ceiling(64*Math.Abs(frame.Hz)*(end-t))) : 1;
                     double previous = t;
@@ -62,14 +73,8 @@ namespace Bloch
                     }
                 }
             }
-            if (pin)
-            {
-                art.Path(past,colors.Tone(color,.67),1.8,true);
-                art.Circle(Project(value(time)*l.Scale),5,null,color,1.6);
-                return;
-            }
-            art.Path(future,colors.Tone(color,rwa ? .54 : .34),2*l.Width,rwa);
-            art.Path(past,color,(rwa ? 2.25 : 2.65)*l.Width,rwa || l.Stroke == Stroke.Dashed);
+            flush();
+            if (pin) art.Circle(Project(value(time)*l.Scale),5,null,color,1.6);
         }
 
         void PulseMarks(Layer l, ReferenceFrame frame, double time)
@@ -188,7 +193,7 @@ namespace Bloch
             }
             a.Path(line, pin ? p.Tone(color,.7) : color, weight,pin);
             if (k==0 && source.IdealPi)
-                Impulse(a,left+.5*width,center-scale*Range(source,null),center+scale*Range(source,null),pin ? p.Muted : p.Polar);
+                Impulse(a,left+.5*width,center-12,center+12,pin ? p.Muted : p.Polar);
         }
 
         public static void Draw(Figure f, Artwork a, Palette ink, bool corner, double top = 0, bool transparent = false, PlotLayout plots = null)

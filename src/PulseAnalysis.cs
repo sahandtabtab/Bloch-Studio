@@ -164,7 +164,14 @@ namespace Bloch
     {
         public Track MemberTrack(int member)
         {
-            return new Track(Enumerable.Range(0,Mean.Count).Select(Mean.Time),paths[member]);
+            var values = paths[member];
+            if (stride > 1)
+            {
+                values = new V[Mean.Count];
+                values[0] = Sequence.StartVector;
+                for (int i=1; i<Mean.Count; ++i) values[i] = Next(values[i-1],member,i-1);
+            }
+            return new Track(Enumerable.Range(0,Mean.Count).Select(Mean.Time),values);
         }
     }
 

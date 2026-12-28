@@ -161,6 +161,8 @@ namespace Bloch
         public readonly int Reused;
         public readonly bool Preview;
         readonly V[][] paths;
+        readonly int stride;
+        public long StoredSamples { get { return (long)paths.Length * paths[0].Length; } }
         readonly V[] fields, starts;
         readonly double total;
         readonly double minGain, minOffset, gainRange, offsetRange;
@@ -189,10 +191,10 @@ namespace Bloch
             return v * c + V.CrossProduct(v, n) * Math.Sin(a) + n * ((1 - c) * V.DotProduct(n, v));
         }
 
-        V Advance(V v, int i, int member, double start, double dt, double fraction = 1)
+        V Advance(V v, int i, int member, double start, double dt, double fraction = 1, V[] prepared = null)
         {
             if (modulation != 0 || Sequence.PhaseDegrees != 0 || Sequence.Drive == DriveModel.Linear)
-                return Evolve(Propagator.Identity, i, member, start, dt, fraction).Apply(v);
+                return Evolve(Propagator.Identity, i, member, start, dt, fraction, prepared).Apply(v);
             V field = fraction == 1 ? fields[i] : starts[i] + (fields[i] - starts[i])*fraction;
             return Rotate(v, Field(field, Members[member]), Sequence.PositiveHamiltonian ? -dt : dt);
         }
@@ -211,10 +213,11 @@ namespace Bloch
             Members = Sequence.Members();
             Preview = preview;
             Inspected = inspect < Members.Length ? inspect : -1;
-            if (preview && Members.Length > 29)
+            int previewSize = modulation * Sequence.Duration > 1000 ? 5 : 29;
+            if (preview && Members.Length > previewSize)
             {
                 var all = Members;
-                var ids = Enumerable.Range(0, 29).Select(i => i * (all.Length - 1) / 28).ToList();
+                var ids = Enumerable.Range(0, previewSize).Select(i => i * (all.Length - 1) / (previewSize-1)).ToList();
                 if (Inspected >= 0 && !ids.Contains(Inspected)) ids.Add(Inspected);
                 if (!ids.Any(i => all[i].Z > 0)) ids.Add(Array.FindIndex(all, m => m.Z > 0));
                 Inspected = ids.IndexOf(Inspected);
@@ -230,7 +233,7 @@ namespace Bloch
             var times = new List<double> { control.Start };
             var steps = new List<V>();
             var left = new List<V>();
-            int limit = Math.Min(Track.Limit, 1600000 / Members.Length);
+            int limit = modulation == 0 ? Math.Min(Track.Limit,1600000 / Members.Length) : Track.Limit;
             double min = Members.Min(m => m.X);
             double gain = Members.Max(m => m.X);
             double detune = Members.Max(m => Math.Abs(m.Y));
@@ -254,7 +257,7 @@ namespace Bloch
                 double cycles = Transverse(a,b) ? modulation * dt : 0;
                 // Keep the output and integration grids separate. Do not spend
                 // carrier steps on free precession between short pulses.
-                count = Math.Max(count, cycles * (Members.Length > 32 ? 6 : 8));
+                count = Math.Max(count, cycles * (preview ? 4 : 8));
                 if (!(count <= limit - times.Count))
                     throw new InvalidDataException("This run needs too many spin samples. Reduce the field, duration, samples or ensemble size.");
                 int n = Math.Max(1, (int)Math.Ceiling(count));
@@ -271,7 +274,10 @@ namespace Bloch
             if (Sequence.IdealPi) flipIndex = times.IndexOf(Sequence.Midpoint);
             fields = steps.ToArray();
             starts = left.ToArray();
-            if (prior != null && Compatible(prior) && Sequence.PositiveHamiltonian == prior.Sequence.PositiveHamiltonian &&
+            // For many spins, keep every mean sample and a bounded number of
+            // states per spin. Recover intermediate states by the same rotations.
+            stride = Math.Max(1,(int)Math.Ceiling((double)fields.Length/(1600000/Members.Length-2)));
+            if (prior != null && stride == prior.stride && Compatible(prior) && Sequence.PositiveHamiltonian == prior.Sequence.PositiveHamiltonian &&
                 Sequence.StartVector == prior.Sequence.StartVector &&
                 Sequence.GlobalGain == prior.Sequence.GlobalGain &&
                 (!Sequence.GlobalGain || Sequence.Detuning == prior.Sequence.Detuning) && Members.SequenceEqual(prior.Members) &&
@@ -281,22 +287,36 @@ namespace Bloch
                     times[Reused + 1] == prior.Mean.Time(Reused + 1) && fields[Reused] == prior.fields[Reused] &&
                     starts[Reused] == prior.starts[Reused]) ++Reused;
             }
+            Reused -= Reused % stride;
             paths = new V[Members.Length][];
             var mean = new V[times.Count];
+            var current = new V[Members.Length];
+            for (int i = 0; i < Reused; i++) mean[i] = prior.Mean.At(i);
             for (int j = 0; j < Members.Length; ++j)
             {
-                token.ThrowIfCancellationRequested();
-                var member = Members[j];
-                var path = paths[j] = new V[times.Count];
+                var path = paths[j] = new V[(fields.Length+stride-1)/stride+1];
                 path[0] = Sequence.StartVector;
-                if (Reused > 0) Array.Copy(prior.paths[j], path, Reused + 1);
-                for (int i = Reused; i < fields.Length; ++i)
+                if (Reused > 0) Array.Copy(prior.paths[j], path, Reused/stride + 1);
+                current[j] = path[Reused/stride];
+                mean[Reused] += current[j] * (Members[j].Z / total);
+            }
+            // All members share the carrier and the waveform, only gains and
+            // offsets differ. Evaluate each quadrature once for the whole group.
+            V[] prepared = modulation != 0 && Members.Length > 1 ? new V[2*(stepsPerCycle+1)] : null;
+            for (int i=Reused; i<fields.Length; ++i)
+            {
+                if ((i & 63) == 0) token.ThrowIfCancellationRequested();
+                double dt = times[i+1]-times[i];
+                if (prepared != null && Transverse(starts[i],fields[i]))
+                    Prepare(i,times[i],dt,prepared);
+                for (int j=0; j<Members.Length; ++j)
                 {
-                    if ((i & 2047) == 0) token.ThrowIfCancellationRequested();
-                    V v = Advance(path[i], i, j, times[i], times[i+1]-times[i]);
-                    path[i+1] = FlipsAt(i+1) ? new V(v.X, -v.Y, -v.Z) : v;
+                    V v = Advance(current[j],i,j,times[i],dt,1,prepared);
+                    current[j] = FlipsAt(i+1) ? new V(v.X,-v.Y,-v.Z) : v;
+                    if ((i+1)%stride == 0 || i+1 == fields.Length)
+                        paths[j][(i+stride)/stride] = current[j];
+                    mean[i+1] += current[j] * (Members[j].Z / total);
                 }
-                for (int i = 0; i < times.Count; ++i) mean[i] += path[i] * (member.Z / total);
             }
             Mean = new Track(times, mean);
             if (Sequence.Drive == DriveModel.Linear)
@@ -307,14 +327,24 @@ namespace Bloch
             }
         }
 
-        public V Spin(int j, int i, double t)
+        V Next(V v,int j,int i)
         {
-            if (i == fields.Length || t <= Mean.Time(i)) return paths[j][i];
             double start = Mean.Time(i);
-            return Advance(paths[j][i], i, j, start, t-start, (t-start)/(Mean.Time(i+1)-start));
+            V end = Advance(v,i,j,start,Mean.Time(i+1)-start);
+            return FlipsAt(i+1) ? new V(end.X,-end.Y,-end.Z) : end;
         }
 
-        public V Final(int member) { return paths[member][Mean.Count - 1]; }
+        public V Spin(int j, int i, double t)
+        {
+            if (i == fields.Length) return Final(j);
+            V v = paths[j][i/stride];
+            for (int k=i-i%stride; k<i; k++) v = Next(v,j,k);
+            double start = Mean.Time(i);
+            if (t <= start) return v;
+            return Advance(v, i, j, start, t-start, (t-start)/(Mean.Time(i+1)-start));
+        }
+
+        public V Final(int member) { return paths[member][paths[member].Length-1]; }
 
         public V Value(double t)
         {

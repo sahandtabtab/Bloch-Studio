@@ -169,6 +169,20 @@ namespace Bloch
             var one=new SpinRun(dense);
             Console.WriteLine("1 ms linear drive at 10 MHz: {0} ms, {1} points",clock.ElapsedMilliseconds,one.Mean.Count);
             Check(one.Mean.Count>60000 && one.Final(0).Z<-.99999,"default RF pulse remains usable at 10 MHz");
+            var compact=new Layer {Name="Dense"};
+            compact.SetRun(one);
+            Check(compact.TrailPath(default(ReferenceFrame),1).Count < one.Mean.Count/5,"subpixel sphere simplification");
+            dense.Sweep=Sweep.Rabi;
+            clock.Restart();
+            var batch=new SpinRun(dense);
+            Console.WriteLine("41 spins at 10 MHz: {0} ms, {1} cached samples",clock.ElapsedMilliseconds,batch.StoredSamples);
+            Check(batch.StoredSamples<=1600000 && batch.StoredSamples<batch.Mean.Count*41,"bounded spin cache");
+            foreach (double t in new[] {.00033,.00054123,.0007499999,.001})
+                Near((batch.MemberAt(t,20,default(ReferenceFrame))-one.Value(t)).Length,0,"recover intermediate trajectory");
+            var member=batch.MemberTrack(20);
+            Near((member.At(member.Count-1)-one.Final(0)).Length,0,"expanded inspection track");
+            var second=new SpinRun(dense,batch);
+            Near((second.Value(.00050013)-batch.Value(.00050013)).Length,0,"checkpoint reuse");
             var full=new ReferenceFrame(true,1e7);
             Check(full.Path(one.Mean,one.Value,true).Count<=Track.Limit,"dense lab simulation fits");
             Check(new ReferenceFrame(false,1e7).Fields(dense).Count>150000,"resolve rotating counter-rotation");

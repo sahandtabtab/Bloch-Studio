@@ -11,7 +11,7 @@ namespace Bloch
         public const double Size = 640;
         public static readonly Point Center = new Point(Size / 2, Size / 2);
         readonly V right, down;
-        readonly double radius;
+        readonly double radius, zoom;
         readonly Palette colors;
         readonly Artwork art;
         readonly List<Point> labels = new List<Point>();
@@ -22,7 +22,8 @@ namespace Bloch
             right = new V(-Math.Sin(camera.Yaw), Math.Cos(camera.Yaw), 0);
             down = new V(Math.Sin(camera.Pitch) * Math.Cos(camera.Yaw),
                          Math.Sin(camera.Pitch) * Math.Sin(camera.Yaw), -Math.Cos(camera.Pitch));
-            radius = 242 * camera.Zoom;
+            zoom = camera.Zoom;
+            radius = 242 * zoom;
             this.art = art;
             this.colors = colors;
         }
@@ -104,7 +105,7 @@ namespace Bloch
         internal void Trace(Layer layer, ReferenceFrame frame, int start, int last, double? time)
         {
             var color = colors.Colors[layer.VectorColor];
-            var data = layer.Path(frame);
+            var data = layer.TrailPath(frame,zoom);
             if (layer.Stroke == Stroke.Points)
             {
                 for (int i = start; i <= last; ++i)
@@ -117,6 +118,15 @@ namespace Bloch
                 var points = new Point[last - start + (interpolate ? 2 : 1)];
                 for (int i = start; i <= last; ++i) points[i - start] = Project(data.At(i) * layer.Scale);
                 if (interpolate) points[points.Length - 1] = Project(frame.Value(layer, time.Value) * layer.Scale);
+                if (layer.Run != null && layer.Run.Sequence.IdealPi)
+                {
+                    int flip = data.Index(layer.Run.Sequence.Midpoint);
+                    if (flip > start && flip <= last)
+                    {
+                        art.Path(points.Take(flip-start),color,2.65*layer.Width,layer.Stroke==Stroke.Dashed);
+                        points = points.Skip(flip-start).ToArray();
+                    }
+                }
                 art.Path(points, color, 2.65 * layer.Width, layer.Stroke == Stroke.Dashed);
             }
         }
@@ -189,7 +199,7 @@ namespace Bloch
             {
                 int start, last;
                 if (f.Frame.Nearby(l.Run)) continue;
-                Bounds(l, l.Path(f.Frame), f.Time, out start, out last);
+                Bounds(l, l.TrailPath(f.Frame,f.View.Zoom), f.Time, out start, out last);
                 lens.Trace(l, f.Frame, start, last, f.Time);
             }
             lens.Markers(f, transparent);

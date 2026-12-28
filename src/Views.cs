@@ -141,7 +141,7 @@ namespace Bloch
             {
                 if (!l.Visible || l.Trail == Trail.None || scene.Frame.Nearby(l.Run)) continue;
                 int start, last;
-                var data = l.Path(scene.Frame);
+                var data = l.TrailPath(scene.Frame,scene.View.Zoom);
                 Projection.Bounds(l, data, scene.Time, out start, out last);
                 // Keep dashed paths continuous. Adjacent solid blocks share their boundary vertex.
                 if (moved || l.Stroke == Stroke.Dashed)
