@@ -65,10 +65,25 @@ namespace Bloch
                 throw new InvalidDataException("Use nonzero channel frequencies for this shape.");
             return new V(v.X / XY, v.Y / Gain(1), v.Z / Gain(2));
         }
+        // Calibration edits also scale the programmed row in the absolute views.
+        // Unit conversion itself preserves the physical pulse.
+        public void Recalibrate(Action<Sequence> change)
+        {
+            var old = Copy();
+            change(this);
+            Validate();
+            if (Normalized) return;
+            var ratio = new double[3];
+            for (int k=0; k<3; k++)
+                ratio[k] = old.Gain(k)==0 ? 1 : Gain(k)/old.Gain(k);
+            Input = Transform(Input, v=>new V(v.X*ratio[0],v.Y*ratio[1],v.Z*ratio[2]));
+            ExpandRange();
+        }
+
         public void ExpandRange()
         {
             double floor = Limit;
-            FitRange();
+            if (Input.Peak>0) FitRange();
             Limit = Math.Max(floor, Limit);
         }
         public double Display(double x) { return Hertz && !Normalized ? x / Quantity.Turn : x; }

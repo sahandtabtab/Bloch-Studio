@@ -75,7 +75,7 @@ namespace Bloch
                     double t = xmin == xmax ? .5 : (x(run.Members[i]) - xmin) / (xmax - xmin);
                     pts[i] = new Point(left + width*t, top + height * (peak - y(frame.At(run.Final(i), run.Mean.End))) / (peak-low));
                 }
-                if (s.Sweep != Sweep.Custom) a.Path(pts, p.Accent, 2);
+                if (s.Sweep != Sweep.Custom && s.Sweep != Sweep.Paired) a.Path(pts, p.Accent, 2);
                 foreach (Point pt in pts) a.Circle(pt, pts.Length > 120 ? 1.7 : 3, p.Accent);
             }
             return a;
@@ -97,9 +97,34 @@ namespace Bloch
                 view.Source = new DrawingImage(chart.Drawing());
             };
             form.Choice("Show", Response.Labels, metric, i => { metric = i; update(); });
-            if (Current.Sweep == Sweep.Custom)
+            if (Current.Sweep == Sweep.Custom || Current.Sweep == Sweep.Paired)
                 form.Choice("Horizontal", new[] { "Offset", "RF gain" }, 0, i => { gain = i == 1; update(); });
             form.Add(view);
+            var detail = new TextBlock { FontSize=14, Text=PulsePlot.Description(run,0,Scene.Frame) };
+            form.Add(detail);
+            view.MouseMove += (sender,e)=>{
+                Point p=e.GetPosition(view);
+                int i=0;
+                if (run.Sequence.Sweep==Sweep.Grid)
+                {
+                    int n=run.Sequence.Count;
+                    int x=(int)Numbers.Clamp((p.X-90)*n/444,0,n-1);
+                    int y=(int)Numbers.Clamp((315-p.Y)*n/254,0,n-1);
+                    i=y*n+x;
+                }
+                else
+                {
+                    double closest=double.PositiveInfinity;
+                    int j=0;
+                    foreach (var dot in chart.Marks.Where(m=>m.Radius>0))
+                    {
+                        double distance=(dot.Points[0]-p).LengthSquared;
+                        if (distance<closest) { closest=distance; i=j; }
+                        j++;
+                    }
+                }
+                detail.Text=PulsePlot.Description(run,i,Scene.Frame);
+            };
             form.Choice("Format", new[] { "SVG · 140 mm", "PDF · 140 mm", "PNG · 1920 px", "CSV · all final states" },
                 format, i => format = i);
             update();

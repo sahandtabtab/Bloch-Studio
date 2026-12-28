@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Windows;
@@ -27,7 +26,7 @@ namespace Bloch
             if (!string.Equals(Path.GetDirectoryName(Path.GetFullPath(file)),directory,StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("Invalid waveform name.");
             if (Directory.Exists(directory) && (File.GetAttributes(directory)&FileAttributes.ReparsePoint)!=0)
-                CheckDirectory();
+                CheckLink(directory);
             if (File.Exists(file) && (File.GetAttributes(file)&FileAttributes.ReparsePoint)!=0)
                 CheckLink(file);
             return file;
@@ -53,7 +52,6 @@ namespace Bloch
         static extern bool ReadTag(Microsoft.Win32.SafeHandles.SafeFileHandle h,uint command,IntPtr input,uint inputLength,
             byte[] buffer,uint length,out uint written,IntPtr overlapped);
 
-        void CheckDirectory() { CheckLink(directory); }
 
         public string[] Names()
         {
@@ -100,6 +98,7 @@ namespace Bloch
         PulseLibrary library;
         DispatcherTimer recovery;
         Figure pendingDraft;
+        bool recoveryBlocked;
 
         void PrepareLibrary(string path)
         {
@@ -120,14 +119,15 @@ namespace Bloch
             }
             catch (Exception ex)
             {
-                Text("RecoveryStatus").Text="Draft unavailable. "+ex.Message;
+                recoveryBlocked=true;
+                Text("RecoveryStatus").Text="Draft unavailable. Automatic saving is off to protect the file. "+ex.Message;
                 return null;
             }
         }
 
         void QueueRecovery()
         {
-            if (library==null || Scene.Active.Run==null || Scene.Active.Run.Preview) return;
+            if (library==null || recoveryBlocked || Scene.Active.Run==null || Scene.Active.Run.Preview) return;
             pendingDraft=Scene;
             recovery.Stop();
             recovery.Start();

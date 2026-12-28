@@ -103,7 +103,7 @@ namespace Bloch
 
         internal void Trace(Layer layer, ReferenceFrame frame, int start, int last, double? time)
         {
-            var color = colors.Colors[layer.Color];
+            var color = colors.Colors[layer.VectorColor];
             var data = layer.Path(frame);
             if (layer.Stroke == Stroke.Points)
             {
@@ -142,7 +142,7 @@ namespace Bloch
                     }
                 }
             }
-            string color = colors.Colors[layer.Color];
+            string color = colors.Colors[layer.VectorColor];
             var v = frame.Value(layer, time) * layer.Scale;
             var p = Project(v);
             if ((layer.PinFinal || layer.Forecast) && layer.Run != null)

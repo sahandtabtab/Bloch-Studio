@@ -107,6 +107,7 @@ namespace Bloch
         }
         public double Offset;
         public int Color;
+        public int VectorColor { get { return Run!=null && Run.Sequence.Probe>1 ? (Color+Run.Sequence.Probe-1)%6 : Color; } }
         public Sampling Sampling = Sampling.Hold;
         public Stroke Stroke = Stroke.Solid;
         public Trail Trail = Trail.History;

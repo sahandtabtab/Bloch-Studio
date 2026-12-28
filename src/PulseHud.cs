@@ -90,7 +90,7 @@ namespace Bloch
             Click("EnsembleMode", () => { if (Current.Sweep == Sweep.Single) ChooseEnsemble(true); else ChooseEnsemble(); });
             Click("ProbeMode", () => Modify(s => { s.Probe=0; s.Sweep=Sweep.Single; }));
             Menu("Shapes",Sequence.Shapes,()=>-1,i=>Modify(s=>s.ApplyShape(i)));
-            Click("Pick", () => { picking=!picking; RefreshPulseTools(); });
+            Click("Pick", () => { picking=!picking; Refresh(); });
             sphere.Pick = v => {
                 if (!Editing || !picking || computing) return false;
                 picking=false;
@@ -98,8 +98,10 @@ namespace Bloch
                 return true;
             };
             Find<CheckBox>("LinkY").Click += delegate { Try(()=>Modify(s => {
-                if (!s.SeparateY) s.Y=s.XY;
-                s.SeparateY=!s.SeparateY;
+                s.Recalibrate(q=>{
+                    if (!q.SeparateY) q.Y=q.XY;
+                    q.SeparateY=!q.SeparateY;
+                });
             })); };
             Toggle("Inspect",(f,on) => f.Active.Inspect = on ? 0 : -1);
             Field("MemberIndex",(f,v) => {
@@ -167,9 +169,9 @@ namespace Bloch
             Layer layer=Scene.Active;
             var s=Current;
             bool probes=s.Probe>=0;
+            Text("Unitary").FontSize=Root.ActualWidth < 1120 ? 10 : Root.ActualWidth < 1300 ? 11 : 12;
             if (analysis || probes || !live) picking=false;
-            if (draftBeforeReplay != null) Find<WrapPanel>("Legend").IsEnabled=false;
-            else Find<WrapPanel>("Legend").IsEnabled=true;
+            Find<WrapPanel>("Legend").IsEnabled=live;
             Find<StackPanel>("ProbeChoices").Visibility=Shown(probes);
             Find<StackPanel>("InitialPane").Visibility=Find<StackPanel>("CartesianPane").Visibility=Shown(!probes);
             Find<StackPanel>("AdvancedPane").Visibility=Shown(advanced);
@@ -183,7 +185,12 @@ namespace Bloch
             ActiveButton(Button("ProbeMode"),probes);
             ActiveButton(Button("SingleMode"),!probes && s.Sweep==Sweep.Single);
             ActiveButton(Button("EnsembleMode"),s.Sweep!=Sweep.Single);
-            for (int i=0; i<4; ++i) ActiveButton(Button("Probe"+i),s.Probe==i);
+            for (int i=0; i<4; ++i)
+            {
+                var b=Button("Probe"+i);
+                ActiveButton(b,s.Probe==i);
+                if (i>0) b.Foreground=Palette.Brush(palette.Colors[(layer.Color+i-1)%6]);
+            }
             for (int i=0; i<3; ++i)
             {
                 Find<CheckBox>("Show"+i).IsChecked=(s.Hidden & (1<<i))==0;

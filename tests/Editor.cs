@@ -152,7 +152,9 @@ namespace Bloch
             check("Snap");
             Capture(root,1400,880,"probe-analysis");
             click("Probe2");
+            Check(editor.Scene.Active.VectorColor==1,"isolating X retains probe color");
             Near(editor.Scene.Active.Value(editor.Scene.Start).X,1,"isolated X");
+            click("Probe0");
             click("Focus");
             Capture(root,1250,760,"pulse-focus");
             Check(editor.Scene.WavePlacement==2,"presentation adds program inset");

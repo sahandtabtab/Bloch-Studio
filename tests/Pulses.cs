@@ -26,6 +26,11 @@ namespace Bloch
             var s = Sequence.Inversion(false);
             Near(s.Duration,5e-5,"50 microseconds");
             Near(new SpinRun(s).Final(0).Z,-1,"10 kHz inversion");
+            s.ConvertUnits(false);
+            s.Recalibrate(cal=>cal.XY*=.5);
+            Near(s.Input.At(0).X,Quantity.Turn*5000,"rescale in physical mode");
+            s.ConvertUnits(true);
+            Near(s.Input.At(0).X,1,"calibration and conversion consistent");
             s = Sequence.Inversion(true);
             Near(s.Calibrate(Area(s.Input)).X,Math.PI,"raised cosine area");
             var lab = new ReferenceFrame(true,1e7);
@@ -97,11 +102,41 @@ namespace Bloch
             var shelf = new PulseLibrary(Path.GetFullPath("out/pulse-test"));
             var study = EchoFigure();
             study.Layers.Add(Example().Active);
+            study.Active.Pin=example.Active.Pin;
             shelf.Put("Demo",study,true);
             Check(shelf.Names().Contains("Demo") && shelf.Get("Demo").Layers.Count==1,"single layer in library");
             shelf.Put(null,example,true);
             Check(shelf.Get(null).Active.Pin!=null,"draft includes reference");
             Invalid(()=>shelf.Put("../bad",study,false));
+            var recovered = new Editor(null,Bloch.Example.Create(),Path.GetFullPath("out/pulse-test"));
+            ((System.Windows.Controls.Button)recovered.Root.FindName("Simulate")).RaiseEvent(
+                new System.Windows.RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+            Check(recovered.Scene.Active.Pin!=null && recovered.Scene.Frame.Hz==1e8 &&
+                recovered.Scene.Active.Run.Sequence.Duration==example.Duration,"restore draft into Simulate");
+            var spin=Sequence.Inversion(false);
+            spin.Mode=Sampling.Hold;
+            var basis=new SpinRun(spin);
+            foreach (int n in new[] {0,1,2})
+            {
+                var probe=spin.Copy();
+                probe.Initial=Sequence.Inputs[n];
+                var single=new SpinRun(probe);
+                Near((basis.Unitary(.0000123,lab).Apply(probe.Initial)-single.MemberAt(.0000123,0,lab)).Length,0,
+                    "probe U(t) agrees with XYZ");
+            }
+            var direct = spin.Copy();
+            direct.SeparateY=true;
+            direct.Y=12345;
+            direct.Linked=false;
+            direct.Z=3322;
+            for(int shape=0;shape<Sequence.Shapes.Length;shape++)
+            {
+                direct.ApplyShape(shape);
+                var before=new SpinRun(direct).Final(0);
+                direct.ConvertUnits(false);
+                Near((before-new SpinRun(direct).Final(0)).Length,0,"shape is invariant under unit conversion");
+                direct.ConvertUnits(true);
+            }
             var f = EchoFigure();
             var q = Sequence.Inversion(false);
             q.Probe = 2; q.Hidden = 3; q.Muted = 6; q.SeparateY = true;

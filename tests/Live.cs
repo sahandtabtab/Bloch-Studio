@@ -35,6 +35,16 @@ namespace Bloch
             LiveRun(editor, "Echo with 41 vectors and two panels");
             editor.Edit(f => f.Frame = new ReferenceFrame(true, 3000));
             LiveRun(editor, "Lab echo with 41 vectors and two panels");
+            editor.Edit(f=>{
+                f.Layers.Clear(); f.Plots.Clear(); f.Angles=false;
+                var pulse=new Layer {Name="Inversion",Forecast=true,FieldArrow=true};
+                pulse.SetRun(new SpinRun(Sequence.Inversion(true)));
+                f.Frame=new ReferenceFrame(true,10000000);
+                f.Layers.Add(pulse); f.Selected=0; f.RunSeconds=5;
+            });
+            ((Button)editor.Root.FindName("Simulate")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            ((Button)editor.Root.FindName("Analyze")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            LiveRun(editor,"Live 15-turn pulse and analysis");
             window.Hide();
         }
 

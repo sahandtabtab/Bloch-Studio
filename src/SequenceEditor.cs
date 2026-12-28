@@ -144,8 +144,10 @@ namespace Bloch
             Menu("SpinStyle", MemberStyles, () => (int)Scene.Active.Members, i => Edit(f => f.Active.Members = (SpinStyle)i));
             Menu("SpinColor", Gradients, () => (int)Scene.Active.Gradient, i => Edit(f => f.Active.Gradient = (Gradient)i));
             Find<CheckBox>("LinkZ").Click += delegate { Try(() => Modify(s => {
-                if (s.Linked) s.Z = s.XY;
-                s.Linked = !s.Linked;
+                s.Recalibrate(q => {
+                    if (q.Linked) q.Z = q.XY;
+                    q.Linked = !q.Linked;
+                });
             })); };
             Find<CheckBox>("Snap").Click += delegate { waves.Snap = Find<CheckBox>("Snap").IsChecked == true; Refresh(); };
             Button("Clear").ToolTip = "Click a row label to select it, then clear that waveform";
@@ -153,9 +155,9 @@ namespace Bloch
             foreach (string key in new[] { "Clear", "Smooth" })
                 Click(key, () => Modify(s => s.Input = WaveStroke.Process(s.Input, waves.Row, key == "Smooth")));
             ControlField("Length", (s, x) => s.Input = WaveStroke.Resize(s, x, s.Input.Count, false));
-            ControlField("RF", (s, x) => s.XY = x);
-            ControlField("YRate", (s, x) => s.Y = x);
-            ControlField("ZRate", (s, x) => s.Z = x);
+            ControlField("RF", (s, x) => s.Recalibrate(q=>q.XY=x));
+            ControlField("YRate", (s, x) => s.Recalibrate(q=>q.Y=x));
+            ControlField("ZRate", (s, x) => s.Recalibrate(q=>q.Z=x));
             ControlField("Detune", (s, x) => s.Detuning = x);
             ControlField("InitX", (s, x) => s.Initial.X = x);
             ControlField("InitY", (s, x) => s.Initial.Y = x);
@@ -184,7 +186,7 @@ namespace Bloch
             if (computing) return;
             if (pending != null) { pending.Cancel(); pending = null; }
             sphere.Figure = Scene;
-            if (Editing) SetAnalysis(Scene);
+            if (Editing) { SetAnalysis(Scene); PulseReadout(Scene); }
             sphere.DrawFrame();
             Text("WaveStatus").Text = "";
             if (Editing) ShowFinal(Scene.Active.Run);
@@ -320,7 +322,7 @@ namespace Bloch
             field("InitX", s.Initial.X);
             field("InitY", s.Initial.Y);
             field("InitZ", s.Initial.Z);
-            Find<StackPanel>("Calibration").Visibility = Shown(s.Normalized || advanced);
+            Find<StackPanel>("Calibration").Visibility = Shown(s.Normalized || s.Hertz || advanced);
             Find<CheckBox>("LinkZ").IsChecked = s.Linked;
             Find<CheckBox>("LinkY").IsChecked = !s.SeparateY;
             Find<TextBox>("YRate").IsEnabled = s.SeparateY;

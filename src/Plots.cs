@@ -238,7 +238,7 @@ namespace Bloch
         void Trace(Row row, Layer layer, int axis = -1)
         {
             var data = layer.Path(scene.Frame);
-            string color = ink.Colors[axis < 0 ? layer.Color : axis];
+            string color = ink.Colors[axis < 0 ? layer.VectorColor : axis];
             bool dots = layer.Stroke == Stroke.Points || data.Count == 1;
             bool linear = layer.Sampling == Sampling.Linear;
             var points = new List<Point>();
@@ -379,7 +379,7 @@ namespace Bloch
                             if (!row.Comparison && layer.Stroke == Stroke.Points && layer.Sampling == Sampling.Hold)
                                 t = layer.Data.Time(layer.Data.Index(layer.Local(time))) + layer.Offset;
                             art.Circle(new Point(X(t), row.Y(v)), 3.7, exporting ? ink.Paper : ink.Panel,
-                                row.Comparison ? ink.Accent : ink.Colors[layer.Color], 2);
+                                row.Comparison ? ink.Accent : ink.Colors[row.Channel.IsField() ? layer.Color : layer.VectorColor], 2);
                         }
                         if (row.Comparison) break;
                     }

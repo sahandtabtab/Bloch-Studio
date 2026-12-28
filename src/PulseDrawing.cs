@@ -76,7 +76,7 @@ namespace Bloch
         {
             var r = l.Run;
             double t = l.Local(time);
-            string color = colors.Colors[l.Color];
+            string color = colors.Colors[l.VectorColor];
             if (l.AxisGuide || l.FieldArrow)
             {
                 V b = r.Applied(t,frame,l.Member);

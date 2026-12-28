@@ -339,7 +339,7 @@ namespace Bloch
             legend.Children.Clear();
             foreach (var layer in Scene.Layers)
             {
-                var color = Palette.Brush(palette.Colors[layer.Color]);
+                var color = Palette.Brush(palette.Colors[layer.VectorColor]);
                 bool selected = Scene.Active == layer;
                 var row = new DockPanel { Margin = new Thickness(0, 2, 0, 2) };
                 var eye = new Button { Padding = new Thickness(7, 4, 7, 4), ToolTip = layer.Visible ? "Hide" : "Show",
@@ -353,6 +353,7 @@ namespace Bloch
                 names.Children.Add(new TextBlock { Text = layer.Name, Foreground = color,
                     FontWeight = FontWeights.Bold, TextTrimming = TextTrimming.CharacterEllipsis });
                 names.Children.Add(new TextBlock { Text = layer.Run == null ? layer.Data.Count + (layer.Data.Count == 1 ? " sample" : " samples") :
+                    layer.Run.Sequence.Probe==0 ? "Unitary probes" :
                     layer.Run.Members.Length == 1 ? "Simulated spin" : layer.Run.Members.Length + " spins · mean",
                     FontSize = 14, Foreground = Palette.Brush(palette.Muted), Margin = new Thickness(0, 2, 0, 0) });
                 var select = new Button { Content = names, HorizontalContentAlignment = HorizontalAlignment.Stretch,
@@ -395,6 +396,11 @@ namespace Bloch
                             FontSize = 13, Foreground = Palette.Brush(palette.Muted), Margin = new Thickness(5,1,0,0) });
                     }
                 }
+                if (layer.Run != null && layer.Run.Sequence.Probe==0)
+                    for (int i=0;i<3;i++) sample.Children.Add(new TextBlock {Text="+"+"ZXY"[i],
+                        FontSize=14,Foreground=Palette.Brush(palette.Colors[(layer.Color+i)%6]),Margin=new Thickness(10,0,0,0)});
+                if (layer.FieldArrow) sample.Children.Add(new TextBlock {Text="Field", FontSize=14,
+                    Foreground=Palette.Brush(palette.Colors[layer.Color==4 ? 2 : 4]),Margin=new Thickness(12,0,0,0)});
                 var legendButton = new Button { Content = sample, Padding = new Thickness(10, 3, 10, 3), ToolTip = layer.Name };
                 legendButton.Click += delegate { Scene.Selected = index; Refresh(); };
                 legend.Children.Add(legendButton);

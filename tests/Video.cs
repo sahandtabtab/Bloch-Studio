@@ -49,6 +49,21 @@ namespace Bloch
             path = Path.GetFullPath("out/Spin-echo.mp4");
             new Animation(EchoFigure(), 720, plan, false, true).WriteFile(path, i => count = i);
             CheckMovie(path, plan, count);
+            var pulse=LabExample();
+            pulse.Active.Pin=new SpinRun(Sequence.Example(1));
+            pulse.Active.FieldArrow=pulse.Active.Forecast=true;
+            pulse.Active.Trail=Trail.History;
+            pulse.Angles=false;
+            pulse.Plots.Clear();
+            pulse.Plots.Add(Channel.XYZ);
+            var sampler=new FramePlan(MovieFormat.Mp4,2.5,30);
+            foreach (int placement in new[] {1,2})
+            {
+                pulse.WavePlacement=placement;
+                path=Path.GetFullPath("out/Program-"+placement+".mp4");
+                new Animation(pulse,640,sampler,false,placement==1).WriteFile(path,i=>count=i);
+                CheckMovie(path,sampler,count);
+            }
             path = Path.GetFullPath("out/Lab-frame.mp4");
             new Animation(LabExample(), 720, plan, false, true).WriteFile(path, i => count = i);
             CheckMovie(path, plan, count);
