@@ -31,6 +31,7 @@ namespace Bloch
             using (var reader = File.OpenText(open.FileName)) table = new CsvTable(reader, true);
             var form = new Form(window, Root, "Import controls", "Apply");
             form.Note("Replace the three waveforms on this layer. The first and last times bound the sequence. With Hold field, each value applies until the next row.");
+            if (table.IdealPi) form.Note("The CSV also specifies an ideal (π)ₓ rotation at the midpoint.");
             var header = form.Check("First row has column names", table.Header);
             var cols = (int[])table.Columns.Clone();
             var names = table.First.Select((s, i) => i + 1 + "    " + s).ToArray();
@@ -52,7 +53,7 @@ namespace Bloch
                 var data = table.Map(header.IsChecked == true, cols, Current.Duration);
                 double factor = cols[0] < 0 ? 1 : Seconds[timeUnit];
                 var rows = Enumerable.Range(0, data.Count);
-                s2.IdealPi = false;
+                s2.IdealPi = table.IdealPi;
                 s2.Input = new Track(rows.Select(i => data.Time(i) * factor), rows.Select(i => data.At(i) * (hertz ? Quantity.Turn : 1)));
                 s2.Hertz = hertz;
                 s2.Normalized = normalized;
@@ -91,10 +92,10 @@ namespace Bloch
         internal static string DataCsv(SpinRun run, int choice, ReferenceFrame frame = default(ReferenceFrame))
         {
             var s = run.Sequence;
-            if (s.IdealPi && (choice == 0 || choice == 1))
-                throw new InvalidDataException("An instantaneous π pulse has no finite waveform samples. Save the .bloch project to retain it, or export magnetization or final states.");
-            if (choice == 0) return (s.Normalized ? "t,ux,uy,uz\n" : "t,bx,by,bz\n") + Project.Rows(s.Input);
-            if (choice == 1) return "t,bx,by,bz\n" + Project.Rows(frame.Fields(s));
+            // A zero-duration event cannot be encoded as a finite row.
+            string marker = s.IdealPi ? CsvTable.IdealMarker + "\n" : "";
+            if (choice == 0) return marker + (s.Normalized ? "t,ux,uy,uz\n" : "t,bx,by,bz\n") + Project.Rows(s.Input);
+            if (choice == 1) return marker + "t,bx,by,bz\n" + Project.Rows(frame.Fields(s));
             if (choice == 2) return "t,Mx,My,Mz\n" + Project.Rows(frame.Path(run.Mean, run.Value, true));
             var csv = new StringBuilder("gain,offset,weight,Mx,My,Mz\n");
             for (int j = 0; j < run.Members.Length; ++j)

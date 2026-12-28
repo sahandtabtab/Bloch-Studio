@@ -15,6 +15,8 @@ namespace Bloch
         public string[] First { get { return rows[0]; } }
         public int Count { get { return rows.Count; } }
         public bool Header { get; private set; }
+        public const string IdealMarker = "# Bloch Studio: ideal pi_x at midpoint (rotating frame)";
+        public bool IdealPi { get; private set; }
         public int[] Columns { get; private set; } // time (-1 for duration), x, y, z
 
         static string[] Fields(string line, int number)
@@ -57,6 +59,7 @@ namespace Bloch
             while ((line = file.ReadLine()) != null)
             {
                 lineNumber++;
+                if (controls && line.Trim() == IdealMarker) IdealPi = true;
                 if (string.IsNullOrWhiteSpace(line) || line.TrimStart().StartsWith("#")) continue;
                 var values = Fields(line, lineNumber);
                 if (values.Length < 3 || values.Length > 256 || (Count > 0 && values.Length != First.Length))

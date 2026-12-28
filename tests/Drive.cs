@@ -40,6 +40,9 @@ namespace Bloch
             Check(ideal.Members.SequenceEqual(echo.Members) && ideal.Mean.End == echo.Mean.End,"identical echo conditions");
             Near(echo.Value(.001).Length,.9923765889328743,"finite-pulse echo");
             Near(ideal.Value(.001).X,1,"perfect ideal echo");
+            var csv = new CsvTable(new StringReader(Editor.DataCsv(ideal,0)),true);
+            Check(csv.IdealPi && csv.Header && csv.Count==402,"ideal event survives control CSV roundtrip");
+            Check(!new CsvTable(new StringReader(Editor.DataCsv(echo,0)),true).IdealPi,"no implicit ideal pulse");
             int mid = ideal.Mean.Index(.0005);
             Check(ideal.FlipsAt(mid) && ideal.Spin(0,mid-1,.0005-1e-12).Y * ideal.Spin(0,mid,.0005).Y < 0,
                 "instantaneous midpoint rotation");
@@ -140,6 +143,28 @@ namespace Bloch
             var f=DriveExample();
             var run=f.Active.Run;
             var page=new ExportPage(f,false,true);
+            var original=f.Copy();
+            original.Plots.Clear();
+            original.Active.SetRun(new SpinRun(Sequence.IdealEcho()));
+            using (var memory=new MemoryStream())
+            {
+                Project.Save(original,memory);
+                memory.Position=0;
+                var roundTrip=Project.Load(memory).Active.Run;
+                Check(roundTrip.Sequence.IdealPi && roundTrip.Value(.001).X>.999999,"ideal echo project preserves refocusing");
+                memory.Position=0;
+                var old=System.Xml.Linq.XDocument.Load(memory);
+                old.Root.SetAttributeValue("version","4");
+                var seq=old.Root.Element("layer").Element("sequence");
+                foreach (var key in new[] {"drive","phaseDegrees","resonant","carrierHz","idealPi","showRwa","accuracy"})
+                    seq.Attribute(key).Remove();
+                memory.SetLength(0);
+                old.Save(memory);
+                memory.Position=0;
+                var v4=Project.Load(memory);
+                Check(v4.Active.Run.Sequence.Drive==DriveModel.Circular && !v4.Active.Run.Sequence.IdealPi &&
+                    v4.Frame.Hz==original.Frame.Hz && !v4.Active.ShowRwa,"legacy project uses resonant circular drive");
+            }
             Check(page.Sphere.Marks.Any(m=>m.Dashed && m.Stroke==new Palette(f).Polar && m.Points.Length>3),
                 "RWA comparison overlay in exported artwork");
             Check(page.Chart.Marks.Any(m=>m.Text=="RWA") && page.Cursor.Marks.Any(m=>m.Radius==3.7),
@@ -152,9 +177,10 @@ namespace Bloch
             Project.WriteFile(Path.GetFullPath("out/Linear-drive.gif"),stream=>shot.Write(stream,i=>{}));
             var sample=shot.Sample(3);
             Near(sample.Active.Run.RwaAngle(sample.Time),run.RwaAngle(sample.Time),"export RWA clock");
+            double rotatedY=page.Cursor.Marks.Single(m=>m.Radius==3.7).Points[0].Y;
             f.Frame=new ReferenceFrame(true,f.Frame.Hz);
             Near(new ExportPage(f,false,true).Cursor.Marks.Single(m=>m.Radius==3.7).Points[0].Y,
-                page.Cursor.Marks.Single(m=>m.Radius==3.7).Points[0].Y,"angle invariant under a common lab rotation");
+                rotatedY,"angle invariant under a common lab rotation");
             var lab=ReadControls(Editor.DataCsv(run,1,f.Frame));
             Check(Enumerable.Range(0,lab.Count).All(i=>lab.At(i).Y==0),"no transverse Y from a lab X coil");
             var pulse = Sequence.Inversion(false);

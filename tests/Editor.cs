@@ -45,7 +45,7 @@ namespace Bloch
             driveClick("Analyze");
             driveClick("SwitchPanel");
             linear.Edit(f=>{f.Theme=0; f.Frame=new ReferenceFrame(false,1e7);
-                f.Active.SetRun(new SpinRun(Sequence.IdealEcho())); f.Seek(.00042);});
+                f.Active.Name="Spin echo"; f.Active.SetRun(new SpinRun(Sequence.IdealEcho())); f.Seek(.00042);});
             Capture(linear.Root,1400,880,"ideal-editor");
             var angles = (CheckBox)root.FindName("Angles");
             Check(!editor.Scene.Angles && angles.IsChecked == false, "angles are optional");

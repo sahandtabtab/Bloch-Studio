@@ -83,7 +83,10 @@ namespace Bloch
 
         Track WithMidpoint(Track input)
         {
-            if (!Sequence.IdealPi || input.Time(input.Index(Sequence.Midpoint)) == Sequence.Midpoint) return input;
+            if (!Sequence.IdealPi) return input;
+            if (Sequence.Midpoint <= input.Start || Sequence.Midpoint >= input.End)
+                throw new System.IO.InvalidDataException("The ideal pulse needs a distinct midpoint. Use source times closer to zero.");
+            if (input.Time(input.Index(Sequence.Midpoint)) == Sequence.Midpoint) return input;
             var times = Enumerable.Range(0,input.Count).Select(input.Time).ToList();
             times.Insert(input.Index(Sequence.Midpoint)+1,Sequence.Midpoint);
             return new Track(times, times.Select(t => input.Sample(t, Sequence.Mode)));

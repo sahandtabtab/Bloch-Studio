@@ -329,7 +329,15 @@ namespace Bloch
             {
                 double rightX = X(data.Time(i) + layer.Offset);
                 var b = data.At(i);
-                if (i > 0 && !dots && linear && (row.Channel.IsDirection() || row.Channel == Channel.Length))
+                if (layer.Run!=null && layer.Run.Sequence.IdealPi && data.Time(i)==layer.Run.Sequence.Midpoint)
+                {
+                    // Draw the discontinuity at the exact timestamp. Do not
+                    // interpolate spurious intermediate spin directions.
+                    var post = layer.Run.Value(data.Time(i));
+                    add(rightX,scene.Frame.At(new V(post.X,-post.Y,-post.Z),data.Time(i)));
+                    finish();
+                }
+                else if (i > 0 && !dots && linear && (row.Channel.IsDirection() || row.Channel == Channel.Length))
                 {
                     // Nonlinear measurements must be derived from the interpolated
                     // vector. Keep every source sample and refine sparse intervals.
